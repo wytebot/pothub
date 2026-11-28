@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../ui/Icon';
+import { Select } from '../ui/Select';
 import { cancelWorkflowRun, createGithubRepoVariable, updateGithubRepoVariable, putGithubRepoSecret, listGithubRepoVariables, listGithubRepoSecrets, listCloudAgentRuns, runJobs, jobLog, rerunWorkflow, type Job, type Run, type Repo } from './github';
 
 const providers = ['openai','anthropic','gemini','xai','deepseek','mistral','groq','openrouter','together'];
@@ -29,7 +30,7 @@ export function CloudAgentPanel({token,repo}:{token:string;repo:Repo}){
     <h3>Provider setup</h3>
     <p className="rp-sub">Configure once per repository. The API key is stored as an encrypted GitHub Actions secret; provider and model are non-secret workflow variables.</p>
     <div className="cloud-agent-form">
-     <label>Provider<select value={provider} onChange={e => { setProvider(e.target.value); setModel(defaults[e.target.value] || ''); }}>{providers.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
+     <div className="field"><span className="rp-sub">Provider</span><Select label="Provider" value={provider} options={providers.map(p => ({ value: p, label: p }))} onChange={v => { setProvider(v); setModel(defaults[v] || ''); }} /></div>
      <label>Model ID<input value={model} onChange={e => setModel(e.target.value)} placeholder="provider model identifier"/></label>
      <label>API key<input type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} placeholder={configured ? 'Enter to rotate current key' : 'Paste provider API key'}/></label>
      <button className="btn primary" disabled={busy || !model.trim() || !key.trim()} onClick={() => void saveSetup()}>{busy ? 'Saving…' : configured ? 'Update configuration' : 'Save configuration'}</button>

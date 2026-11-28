@@ -4,6 +4,7 @@
 //   /api/vercel/deployments  -> the latest deployments of one project
 //   /api/vercel/events       -> the build log of one deployment
 //   /api/vercel/env-list|env-create|env-update|env-delete -> project environment variable CRUD
+//   /api/vercel/redeploy     -> rebuild the latest production deployment with the current variables
 // The token is used for this one request and is never stored or logged. Only api.vercel.com is ever contacted.
 import { bodyOf, clientIp, limited, reply } from '../_lib/http.js';
 
@@ -88,6 +89,17 @@ export default async function handler(req, res) {
       const u = new URL(`${API}/v10/projects/${encodeURIComponent(projectId)}/env/${encodeURIComponent(envId)}`); if (team) u.searchParams.set('teamId', team);
       const r = await fetch(u, { method: 'DELETE', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }); if (!r.ok) { const j = await r.json().catch(() => ({})); const er = new Error(j?.error?.message || `Vercel answered ${r.status}`); er.status = r.status; throw er; }
       return reply(req, res, 200, { deleted: true });
+    }
+    if (action === 'redeploy') {
+      const projectId = String(b.projectId || ''); const name = String(b.name || '');
+      if (!ID.test(projectId) || !ID.test(name)) return reply(req, res, 400, { error: 'Invalid project.' });
+      const list = await vercel(token, `/v6/deployments?projectId=${encodeURIComponent(projectId)}&target=production&state=READY&limit=1`, team);
+      const last = (list.deployments || [])[0];
+      if (!last?.uid) return reply(req, res, 404, { error: 'No finished production deployment was found to redeploy. Push a commit to build one first.' });
+      const u = new URL(`${API}/v13/deployments`); if (team) u.searchParams.set('teamId', team); u.searchParams.set('forceNew', '1'); u.searchParams.set('skipAutoDetectionConfirmation', '1');
+      const r = await fetch(u, { method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ name, deploymentId: last.uid, target: 'production' }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) { const er = new Error(j?.error?.message || `Vercel answered ${r.status}`); er.status = r.status; throw er; }
+      return reply(req, res, 200, { id: j.id || '', url: j.url || '', state: j.readyState || j.status || 'QUEUED' });
     }
     if (action === 'variables') {
       const projectId = String(b.projectId || ''); const name = String(b.name || ''); const value = String(b.value ?? '');
