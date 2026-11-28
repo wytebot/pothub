@@ -1,6 +1,6 @@
 // Gives a chat message access to the repositories tagged in it: the repository's name and account, its file list,
 // and the files the question points at. The material goes in as text files marked "=== path ===", which the chat already reads in parts when large.
-import { github, getTree, type Repo } from './github';
+import { github, getTree, readBlobText, type Repo } from './github';
 import { mapLimit } from '../agent/chunking';
 import { IGNORED, CONFIG_FILES } from './imports';
 import type { Attachment } from '../agent/attachments';
@@ -9,7 +9,7 @@ import type { Tag } from './tags';
 const STOP = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'what', 'why', 'how', 'can', 'you', 'please', 'fix', 'repo', 'repository', 'file', 'files', 'code', 'make', 'add', 'update', 'change', 'from', 'into', 'about', 'have', 'does', 'not', 'are', 'was', 'its', 'any', 'all', 'our', 'your', 'my', 'me', 'it', 'is', 'in', 'on', 'of', 'to', 'a', 'an']);
 const READ_LIMIT = 8 * 1024 * 1024; // one file larger than this is listed, not read
 const PART_CHARS = 18_000_000; // each attachment stays below the 25 MB per-file attachment limit
-const READ_PARALLEL = 8;
+const READ_PARALLEL = 16;
 
 export interface Scored { path: string; score: number }
 /** Ranks repository files by how much the question points at them (named paths first, then words that appear in the path). */
@@ -34,19 +34,6 @@ const textFile = (name: string, text: string): Attachment => {
 
 export interface RepoContext { attachments: Attachment[]; label: string }
 
-async function readBlob(token: string, full: string, sha: string): Promise<string | null> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const d = await github<{ content?: string; encoding?: string }>(token, `/repos/${full}/git/blobs/${sha}`);
-      if (typeof d.content !== 'string') return null;
-      const bytes = d.encoding === 'base64' ? Uint8Array.from(atob(d.content.replace(/\s/g, '')), (c) => c.charCodeAt(0)) : new TextEncoder().encode(d.content);
-      if (bytes.includes(0)) return null; // binary
-      return new TextDecoder().decode(bytes);
-    } catch { /* retry once, then report the file as unreadable */ }
-  }
-  return null;
-}
-
 /** Reads every tagged repository completely (default or tagged branch): the full file list and the full text of every readable file, nothing shortened.
  *  Very large repositories are split over several attachments; the chat reads large attachments in parts, so nothing is dropped. */
 export async function repoContext(token: string, tags: Tag[], question: string, signal?: AbortSignal): Promise<RepoContext> {
@@ -64,7 +51,7 @@ export async function repoContext(token: string, tags: Tag[], question: string, 
     const orientation = ['README.md', 'package.json', 'tsconfig.json', 'vite.config.ts', 'next.config.js', 'next.config.ts', 'src/main.tsx', 'src/main.ts', 'src/App.tsx', 'app/page.tsx', 'src/app/page.tsx'].filter((p) => readable.some((f) => f.path === p));
     const order = [...new Set([...ranked, ...orientation, ...readable.map((f) => f.path)])];
     const bySha = new Map(readable.map((f) => [f.path, f.sha]));
-    const bodies = await mapLimit(order, READ_PARALLEL, async (path) => { if (signal?.aborted) throw new Error('Cancelled.'); return { path, text: await readBlob(token, tag.repo, bySha.get(path) as string) }; });
+    const bodies = await mapLimit(order, READ_PARALLEL, async (path) => { if (signal?.aborted) throw new Error('Cancelled.'); return { path, text: await readBlobText(token, tag.repo, bySha.get(path) as string) }; });
     const unreadable = bodies.filter((b) => b.text === null).map((b) => b.path);
     const included = bodies.filter((b) => b.text !== null);
     const listing = files.map((t) => t.path).join('\n');

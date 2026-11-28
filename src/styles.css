@@ -1131,3 +1131,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .action-popup-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .action-popup-x { flex: none; background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; padding: 0 2px; cursor: pointer; }
 @keyframes action-popup-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* Analyze popup: fit the phone viewport, never wider than the screen */
+.rp-scrim { grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.rp-modal, .rp-modal.big { width: 100%; max-width: min(1040px, 100vw); min-width: 0; }
+.rp-mhead, .rp-mbody { min-width: 0; }
+.rp-mbody { overflow-x: hidden; overflow-wrap: anywhere; }
+.rp-mbody > * { min-width: 0; max-width: 100%; }
+.rp-mbody pre { max-width: 100%; overflow-x: auto; }
+.rp-tool { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-mbody table { display: block; max-width: 100%; overflow-x: auto; }
+.tm, .tm-list, .tm-node, .tm-body, .tm-head, .tm-agents { min-width: 0; max-width: 100%; }
+.tm-node { overflow-wrap: anywhere; }
+.tm-body, .tm-detail, .tm-status, .tm-title { min-width: 0; overflow-wrap: anywhere; white-space: normal; text-overflow: clip; }
+.tm-head { flex-wrap: wrap; }

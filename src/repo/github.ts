@@ -295,3 +295,23 @@ export async function createGithubEnvironment(token: string, full: string, envir
 export async function deleteGithubEnvironment(token: string, full: string, environment: string): Promise<void> {
   await github<void>(token, envPath(full, environment), { method: 'DELETE' });
 }
+
+// File contents never change for a given blob id, so a blob that was read once is kept for the session. This makes repeat reads instant.
+const blobCache = new Map<string, string | null>(); let blobChars = 0;
+/** Reads one file by its Git blob id (works for files over 1 MB). Returns null for binary or unreadable files. */
+export async function readBlobText(token: string, full: string, sha: string): Promise<string | null> {
+  const key = `${full}@${sha}`;
+  if (blobCache.has(key)) return blobCache.get(key) ?? null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const d = await github<{ content?: string; encoding?: string }>(token, `/repos/${full}/git/blobs/${sha}`);
+      if (typeof d.content !== 'string') break;
+      const bytes = d.encoding === 'base64' ? Uint8Array.from(atob(d.content.replace(/\s/g, '')), (c) => c.charCodeAt(0)) : new TextEncoder().encode(d.content);
+      const text = bytes.includes(0) ? null : new TextDecoder().decode(bytes);
+      if (blobChars > 40_000_000) { blobCache.clear(); blobChars = 0; }
+      blobCache.set(key, text); blobChars += text?.length ?? 0;
+      return text;
+    } catch { /* retry once */ }
+  }
+  return null;
+}

@@ -100,10 +100,10 @@ export async function askOverFiles(o: Omit<Ask, 'prompt'> & { blocks: Block[]; h
   let size = LIMITS.chunk; let notes: string[] = []; const seen: { model?: TextModel } = {};
   for (let round = 0; round < 3; round++) {
     const pieces = packBlocks(o.blocks, size);
-    const s = log.start('cmd', `read ${pieces.length} part${pieces.length === 1 ? '' : 's'} · ${Math.round(size / 1000)}k chars each · 2 at a time`);
+    const s = log.start('cmd', `read ${pieces.length} part${pieces.length === 1 ? '' : 's'} · ${Math.round(size / 1000)}k chars each · 4 at a time`);
     try {
       let done = 0;
-      notes = await mapLimit(pieces, 2, async (piece, i) => {
+      notes = await mapLimit(pieces, 4, async (piece, i) => {
         const r = await ask(`${o.system}\n\nYou are reading part ${i + 1} of ${pieces.length} of the repository material. Report only what matters for the task; do not write the final answer yet.`,
           `${o.header}\n\nTask for this part: ${o.mapTask}\n\n${piece}`, false, `reading part ${i + 1} of ${pieces.length}`);
         seen.model = r.model; log.update(s, { detail: `${++done}/${pieces.length} read` });
@@ -120,7 +120,7 @@ export async function askOverFiles(o: Omit<Ask, 'prompt'> & { blocks: Block[]; h
   if (joined.length > LIMITS.direct) {
     const groups = groupByBudget(notes, LIMITS.chunk);
     const s = log.start('cmd', `condense ${notes.length} notes in ${groups.length} groups`);
-    const cond = await mapLimit(groups, 2, async (g) => (await ask(o.system, `Merge these notes into shorter notes. Keep every file path, line, error and exact name.\n\n${g.join('\n\n')}`, false, 'condensing notes')).text);
+    const cond = await mapLimit(groups, 3, async (g) => (await ask(o.system, `Merge these notes into shorter notes. Keep every file path, line, error and exact name.\n\n${g.join('\n\n')}`, false, 'condensing notes')).text);
     log.done(s); joined = cond.join('\n\n');
   }
   const s = log.start('cmd', 'write the answer from the notes');

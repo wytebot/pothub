@@ -1,6 +1,6 @@
 // The analyse → fix → commit workflow behind the Analyze and Fix buttons. Every step is written to a terminal-style log.
 import { askAgent, askOverFiles, TooLarge, type Block } from './agent';
-import { commitFiles, getTree, readFile, type FileChange, type TreeItem } from './github';
+import { commitFiles, getTree, readFile, readBlobText, type FileChange, type TreeItem } from './github';
 import { importsOf, IGNORED, CONFIG_FILES } from './imports';
 import { applyBlocks, checkChange, miniDiff, parseAffected, parseBlocks, parseFiles, stripAffected, type Affected } from './patch';
 import { resolvePaths } from './buildLog';
@@ -75,10 +75,11 @@ export async function analyze(token: string, f: Failure, o: { signal: AbortSigna
   const s2 = log.start('cmd', `git show ${named.length ? named.join(' ') : 'config files'}`);
   const files: Record<string, string> = {};
   const load = async (list: string[]) => {
-    await mapLimit(list.filter((p) => !(p in files)), 4, async (p) => {
-      const size = tree.find((t) => t.path === p)?.size ?? 0;
+    const bySha = new Map(tree.map((t) => [t.path, t]));
+    await mapLimit(list.filter((p) => !(p in files)), 12, async (p) => {
+      const item = bySha.get(p); const size = item?.size ?? 0;
       if (size > READ_MAX) return;
-      const t = await readFile(token, f.repo, p, f.branch); if (t !== null) files[p] = t;
+      const t = item?.sha ? await readBlobText(token, f.repo, item.sha) : await readFile(token, f.repo, p, f.branch); if (t !== null) files[p] = t;
     });
   };
   await load([...want]);
