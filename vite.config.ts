@@ -4,7 +4,8 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 
 // One id per build (the Vercel commit when there is one). The page, the service worker and /version.json all carry it,
 // so a device that still holds an older copy notices at once and replaces it.
-const BUILD_ID = (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 10) || String(Date.now());
+// A deployment stamp is always unique even when Vercel rebuilds the same commit (or deploys a ZIP without Git metadata).
+const BUILD_ID = `${(process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 8) || 'nogit'}-${Date.now().toString(36)}`;
 const APP_VERSION: string = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const versioning = () => ({
   name: 'pothub-versioning',
