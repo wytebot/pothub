@@ -1,3 +1,28 @@
+## 0.16.8 — Deployment freshness and monochrome app icon
+
+- Build ID now includes a per-build stamp so redeploying the same commit still invalidates the deployment version check.
+- Centralized production web service-worker registration and update handling.
+- Added a manual deployed-update check and build ID display in About.
+- Updated PWA SVG and raster icons to monochrome black/white to match the app theme.
+- Full production build remains blocked until dependencies are installed; no live Vercel deployment was inspected from this environment.
+
+## 0.16.7 — Deployment verification and rollback safeguards
+
+- Pro Analyze/Fix now watches Vercel for a deployment matching the fix commit SHA when a Vercel PAT and repo/project mapping are available.
+- If that matching deployment reaches ERROR or CANCELED, PotHub attempts a rollback commit restoring the pre-fix contents; it does not rollback on timeout or when the deployment cannot be matched.
+- Added rollback helper and crawler retry tests.
+- Crawler now retries one transient network/429/5xx response and limits page-fetch concurrency to four.
+- Flutterwave V4, tool-driven autonomous agent, live terminal streaming and advanced JS/PDF crawler fallback remain blocked/incomplete; see release audit.
+- npm registry DNS is unavailable in this environment; full build and Vitest verification could not be completed.
+
+## 0.16.5 — Navigation and Vercel PAT cleanup
+
+- Added a dedicated Vercel Backend route in the main navigation and renamed GitHub Backend to GitHub Environments.
+- More-menu preference persistence now fails safely when browser storage is unavailable.
+- Removed Vercel OAuth from the app and API; Vercel now uses personal access tokens verified before saving.
+- Added a dedicated Vercel Backend token verification and disconnect flow.
+- Added Phase 0 audit findings. Build/test verification was blocked by DNS/network unavailable to npm.
+
 # Codelab redesign (0.12.0)
 
 - Codelab is now three screens: Repos (continue card, stats, filter chips, repo cards, new repo), Workspace (folder/file tree with expandable folders, horizontal tool bar, commit bar) and Editor (opens inside the workspace with the editing tool bar and file tabs).
@@ -86,3 +111,34 @@
 - `src/repo/VercelTab.tsx`: declare the `copyNote` state used by the Build Logs copy button, fixing TS2304 (`copyNote`/`setCopyNote` undefined).
 
 - Replaced `libsodium-wrappers` with the bundled `libsodium-wrappers-sumo` package to resolve the Vercel Rollup failure for missing `libsodium.mjs`; updated GitHub secret encryption import and its declaration.
+
+## 0.16.6 — Integration wiring and dialogs
+- Connect-everything setup checklist with local status refresh.
+- Reusable in-app dialogs replacing native browser popup calls; build/test guard.
+- GitHub environment-scoped variable/secret management, search, masking and `.env` import.
+- Vercel variable modals, search/masking, clipboard token paste and `.env` import.
+- Shared `.env` parser tests; sealed box implementation now uses declared libsodium dependency.
+- Multi-query search and crawler robots/sitemap improvements.
+- Runner verification includes typecheck and raw-import script when present.
+- Design tokens, light-system palette and larger touch targets.
+- Flutterwave V4 remains blocked on official documentation retrieval.
+
+## 0.16.9 — Persistent sandbox wiring (billing unchanged)
+- Added Firebase-authenticated Pro API gateway for persistent sandbox session create/exec/close.
+- Runner supports bounded, network-disabled persistent containers, owner-scoped sessions, streaming stdout/stderr, TTL cleanup and per-session command timeouts.
+- Codelab terminal can create/close a remote session and run `remote <command>` plus quick test/build buttons.
+- Flutterwave remains unchanged by request.
+- Engineering Agent now uses a bounded read/search/write/run tool loop over an attached ZIP project; remote commands run in the isolated runner when configured, otherwise the agent reports tool unavailability and falls back.
+- Optional JS-rendered crawl fallback supports a server-configured Browserless-compatible HTML endpoint; no browser credentials are sent to client.
+- Tool agent now supports deletion directives and the merged validation ZIP applies them; oversized-source patch ZIPs include a deletion manifest for manual application.
+
+## 0.16.10 — GitHub-hosted Cloud Agent completion (Flutterwave unchanged)
+
+- Added repository-scoped provider/model/API-key setup UI for the MonyGist Cloud Agent.
+- Automatically installs managed GitHub Actions workflow and agent script only when absent, checks existing repository agent configuration, and gives setup/permission guidance.
+- Added dedicated cloud-agent run monitor with active polling, status/step/log detail, cancel and retry actions.
+- Decodes GitHub job-log ZIP responses for in-app viewing.
+- Cloud repair agent now supports safe file deletions, npm/pnpm/yarn, and project-aware checks for Node, Python, Flutter, Go, Rust, Gradle, Maven and PHP.
+- Added conditional GitHub Actions toolchain setup and 14-day patch/summary artifact upload.
+- Codelab `remote <command>` now uses GitHub Actions hosted jobs, polls status/steps/logs, and supports cancel/retry; persistent shell remains optional.
+- Flutterwave remains unchanged. No separate VPS runner is required for this GitHub Actions cloud-agent flow.

@@ -20,3 +20,6 @@ The Engineering Agent can now merge reviewed file blocks into a sanitized ZIP pr
 
 
 The runner is **not active in production until it is separately deployed**. See `sandbox/runner/README.md`. Do not mount the Docker socket into the main API server; runner deployment must be on a dedicated host.
+
+## 0.16.9 tool agent
+Attached ZIP projects use a bounded 12-step JSON tool loop (list/read/search/write/delete/run/finish). File edits occur in a sanitized in-memory workspace. Commands use the authenticated isolated runner when available. The output is reviewed, deletion markers are applied to the merged sandbox ZIP, and validation remains explicit about missing runners/dependencies. This is still not native provider function calling, and no tool can modify the user's remote GitHub repo or local disk directly; the resulting ZIP/patch is delivered for review.

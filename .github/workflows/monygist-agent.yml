@@ -18,10 +18,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Set up Python (when needed)
+        if: ${{ hashFiles('requirements.txt', 'pyproject.toml', '**/*.py') != '' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up Flutter (when needed)
+        if: ${{ hashFiles('pubspec.yaml') != '' }}
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Set up Go (when needed)
+        if: ${{ hashFiles('go.mod') != '' }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Set up Java (when needed)
+        if: ${{ hashFiles('pom.xml', 'build.gradle', 'build.gradle.kts') != '' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle (when needed)
+        if: ${{ hashFiles('build.gradle', 'build.gradle.kts', 'gradlew') != '' }}
+        uses: gradle/actions/setup-gradle@v4
+      - name: Set up PHP and Composer (when needed)
+        if: ${{ hashFiles('composer.json') != '' }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+      - name: Set up Rust (when needed)
+        if: ${{ hashFiles('Cargo.toml') != '' }}
+        uses: actions-rust-lang/setup-rust-toolchain@v1
       - name: Validate and execute task
         env:
           MONYGIST_TASK: ${{ inputs.task }}
@@ -38,14 +72,44 @@ jobs:
           MONYGIST_OPENROUTER_API_KEY: ${{ secrets.MONYGIST_OPENROUTER_API_KEY }}
           MONYGIST_TOGETHER_API_KEY: ${{ secrets.MONYGIST_TOGETHER_API_KEY }}
         run: node scripts/monygist-agent.mjs
-      - name: Verify tests and build before committing
+      - name: Install dependencies and verify changes
         if: success()
         run: |
           if [ -f package.json ]; then
-            npm install --no-audit --no-fund
-            if node -e "process.exit(require('./package.json').scripts?.test ? 0 : 1)"; then npm test; else echo 'No test script configured; skipping tests.'; fi
-            if node -e "process.exit(require('./package.json').scripts?.build ? 0 : 1)"; then npm run build; else echo 'No build script configured; skipping build.'; fi
+            if [ -f pnpm-lock.yaml ]; then
+              corepack pnpm install --frozen-lockfile
+              if node -e "process.exit(require('./package.json').scripts?.test ? 0 : 1)"; then CI=true corepack pnpm run test; else echo 'No test script configured; skipping tests.'; fi
+              if node -e "process.exit(require('./package.json').scripts?.build ? 0 : 1)"; then corepack pnpm run build; else echo 'No build script configured; skipping build.'; fi
+            elif [ -f yarn.lock ]; then
+              corepack yarn install --immutable || corepack yarn install --frozen-lockfile
+              if node -e "process.exit(require('./package.json').scripts?.test ? 0 : 1)"; then CI=true corepack yarn run test; else echo 'No test script configured; skipping tests.'; fi
+              if node -e "process.exit(require('./package.json').scripts?.build ? 0 : 1)"; then corepack yarn run build; else echo 'No build script configured; skipping build.'; fi
+            else
+              if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+              if node -e "process.exit(require('./package.json').scripts?.test ? 0 : 1)"; then CI=true npm test; else echo 'No test script configured; skipping tests.'; fi
+              if node -e "process.exit(require('./package.json').scripts?.build ? 0 : 1)"; then npm run build; else echo 'No build script configured; skipping build.'; fi
+            fi
+          else
+            echo 'No package.json detected. Agent performs its repository-aware checks.'
           fi
+      - name: Prepare repair artifact (patch and summary)
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p monygist-agent-artifact
+          git diff --binary HEAD > monygist-agent-artifact/repair.patch || true
+          git diff --stat HEAD > monygist-agent-artifact/change-summary.txt || true
+          printf 'Run status: %s\nTask prompt omitted for privacy.\n' "$JOB_STATUS" > monygist-agent-artifact/run-report.txt
+      - name: Upload repair artifacts
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: monygist-agent-${{ github.run_number }}
+          path: monygist-agent-artifact/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Commit verified changes and push
         if: success()
         env:
