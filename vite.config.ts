@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
 
 // One id per build (the Vercel commit when there is one). The page, the service worker and /version.json all carry it,
 // so a device that still holds an older copy notices at once and replaces it.
@@ -45,12 +45,12 @@ const publicEnvGuard = () => ({
   },
 });
 
-// libsodium-wrappers-sumo's ESM entry imports './libsodium-sumo.mjs', but that file ships in the separate libsodium-sumo package,
-// so Rollup cannot find it next to the wrapper. Point that one specifier at the real file.
-const SODIUM_CORE = resolve('node_modules/libsodium-sumo/dist/modules-sumo-esm/libsodium-sumo.mjs');
+// libsodium-wrappers-sumo's ESM build uses top-level await and Node-only imports, which the browser target cannot compile.
+// Use its CommonJS build instead (the package's own "main" entry), which Vite converts without those problems.
+const SODIUM_CJS = (() => { try { return createRequire(import.meta.url).resolve('libsodium-wrappers-sumo'); } catch { return ''; } })();
 
 export default defineConfig({
-  resolve: { alias: existsSync(SODIUM_CORE) ? [{ find: /^\.\/libsodium-sumo\.mjs$/, replacement: SODIUM_CORE }] : [] },
+  resolve: { alias: SODIUM_CJS ? [{ find: /^libsodium-wrappers-sumo$/, replacement: SODIUM_CJS }] : [] },
   plugins: [react(), publicEnvGuard(), versioning()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __APP_VERSION__: JSON.stringify(APP_VERSION) },
   test: { environment: 'node' },
