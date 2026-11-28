@@ -1,0 +1,27 @@
+PotHub 0.16.6 verification (2026-11-28)
+
+PASS: Native-dialog guard (node scripts/check-native-dialogs.mjs)
+PASS: Raw import target check (node scripts/check-raw-imports.mjs)
+PASS: TypeScript/TSX parser diagnostics for src, server/src and sandbox/runner/src
+PASS: Node syntax check for all api/*.js files
+PASS: Shell syntax check for sandbox/runner/images/node/pothub-check.sh
+PASS: Server search + crawler tests using Node 22 type stripping: 14/14
+PASS: Sandbox engine unit tests transpiled and run: 4/4
+PASS: .env parser smoke test (2 parsed assignments, malformed-line reporting)
+PASS: vercel.json JSON parse
+
+BLOCKED: npm install timed out (network/package registry issue)
+BLOCKED: npm run build stops at TS2688 missing vite/client type definitions
+BLOCKED: npm test stops after native-dialog guard: vitest executable unavailable
+BLOCKED: Flutterwave V4 docs retrieval unavailable; V3 billing remains
+BLOCKED: Live GitHub/Vercel/Firebase OAuth and API behavior not verified
+BLOCKED: Docker runner integration, sandbox streaming, Android build/runtime and production deployment not verified
+
+Node 22 direct TypeScript test runner emits an ExperimentalWarning for type stripping. Server fileQuota test could not run under direct Node because its extensionless import does not resolve in this mode; normal project tsx test runner is unavailable without npm dependencies.
+
+Latest rerun after final dialog/provider and stale-request guards:
+PASS: Native-dialog guard
+PASS: Raw import check
+PASS: Server search/crawl tests 14/14
+PASS: .env parser smoke
+PASS: TypeScript/TSX parser
