@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 // One id per build (the Vercel commit when there is one). The page, the service worker and /version.json all carry it,
 // so a device that still holds an older copy notices at once and replaces it.
@@ -44,7 +45,12 @@ const publicEnvGuard = () => ({
   },
 });
 
+// libsodium-wrappers-sumo's ESM entry imports './libsodium-sumo.mjs', but that file ships in the separate libsodium-sumo package,
+// so Rollup cannot find it next to the wrapper. Point that one specifier at the real file.
+const SODIUM_CORE = resolve('node_modules/libsodium-sumo/dist/modules-sumo-esm/libsodium-sumo.mjs');
+
 export default defineConfig({
+  resolve: { alias: existsSync(SODIUM_CORE) ? [{ find: /^\.\/libsodium-sumo\.mjs$/, replacement: SODIUM_CORE }] : [] },
   plugins: [react(), publicEnvGuard(), versioning()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __APP_VERSION__: JSON.stringify(APP_VERSION) },
   test: { environment: 'node' },
