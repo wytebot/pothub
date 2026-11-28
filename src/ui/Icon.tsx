@@ -1,6 +1,7 @@
 /** Line icons on a 24x24 grid. Every icon is decorative: the button that holds it carries the aria-label and the tooltip. */
 const P = {
   home: 'M3 11l9-8 9 8M5 10v10h14V10',
+  plug: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
   code: 'M8 8l-4 4 4 4M16 8l4 4-4 4M14 4l-4 16',
   folder: 'M3 6h6l2 2h10v11H3z',
   key: 'M4 15a4 4 0 1 0 8 0 4 4 0 1 0-8 0M10.8 12.2L20 3M16 7l3 3',

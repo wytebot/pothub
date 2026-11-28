@@ -1,5 +1,5 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
-import { generateText, type TextRequest, type ProviderErr } from '../models/text';
+import { generateText, type TextRequest } from '../models/text';
 import type { ProviderId } from '../vault/vault';
 import type { Attachment } from './attachments';
 import { requestSite } from '../security/api';

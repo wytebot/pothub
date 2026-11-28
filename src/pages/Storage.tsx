@@ -3,6 +3,7 @@ import { fmtBytes, getStorageInfo, requestPersistence, type StorageInfo } from '
 import { mediaCount, listProjects, allChats } from '../storage/db';
 import { createBackup, restoreBackup } from '../storage/backup';
 import { platform } from '../platform';
+import { useDialog } from '../ui/Dialog';
 
 export function Storage() {
   const dialog=useDialog();

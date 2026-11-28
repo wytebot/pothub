@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 export function Dialog({ title, children, actions, onClose }: { title: string; children: ReactNode; actions: ReactNode; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -7,7 +7,7 @@ export function Dialog({ title, children, actions, onClose }: { title: string; c
     box.current?.querySelector<HTMLElement>('input,textarea,select,button')?.focus();
     return () => prev?.focus();
   }, []);
-  const onKey = (e: KeyboardEvent) => {
+  const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
     if (e.key !== 'Tab') return;
     const f = [...(box.current?.querySelectorAll<HTMLElement>('input,textarea,select,button:not(:disabled)') ?? [])];
