@@ -1,0 +1,11 @@
+PotHub 0.16.7 verification
+
+PASS: node --experimental-strip-types --test server/src/search.test.ts server/src/crawl.test.ts (15 tests)
+PASS: scripts/check-native-dialogs.mjs
+PASS: scripts/check-raw-imports.mjs
+PASS: TypeScript transpile syntax check (163 TS/TSX/JS files, 0 syntax diagnostics)
+BLOCKED: npm install --no-audit --no-fund (timeout; DNS/registry unavailable)
+BLOCKED: npm run typecheck (missing vite/client definitions due dependencies absent)
+BLOCKED: npm run build (dependencies absent)
+BLOCKED: npm test (vitest missing)
+NOT VERIFIED: Android runtime, browser OAuth, Vercel API integration, live rollback, sandbox Docker, Flutterwave payments/webhook.
