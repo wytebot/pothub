@@ -7,7 +7,7 @@ export interface Attachment { id: string; name: string; mime: string; size: numb
 export interface AttachmentMeta { name: string; kind: AttachKind; size: number; }
 
 // The per-message picker cap is separate from the local 20-file analysis allowance enforced by fileQuota.ts.
-export const MAX_FILES = 20; // per-message safety cap; free daily allowance is 30 files.
+export const MAX_FILES = 40; // per-message safety cap; free daily allowance is 30 files.
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB per file
 export const MAX_BATCH_BYTES = 60 * 1024 * 1024; // 60 MB per message batch
 
@@ -44,7 +44,6 @@ export function toAttachments(files: File[], have: Attachment[]): { added: Attac
     if (f.size > MAX_ATTACHMENT_BYTES) { skipped.push(`${f.name}: exceeds the 25 MB per-file limit`); continue; }
     if (batchBytes + f.size > MAX_BATCH_BYTES) { skipped.push(`${f.name}: message attachments cannot exceed 60 MB total`); continue; }
     const kind = classify(f);
-    if (['image', 'video', 'audio'].includes(kind)) { skipped.push(`${f.name}: media files are not supported in this text-only app`); continue; }
     if (f.size === 0) { skipped.push(`${f.name} is empty`); continue; }
 
     added.push({ id: crypto.randomUUID(), name: f.name || 'file', mime: f.type || 'application/octet-stream', size: f.size, kind, blob: f }); batchBytes += f.size;

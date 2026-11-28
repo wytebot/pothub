@@ -1,12 +1,15 @@
 // Gives a chat message access to the repositories tagged in it: the repository's name and account, its file list,
 // and the files the question points at. The material goes in as text files marked "=== path ===", which the chat already reads in parts when large.
-import { github, getTree, readFile, type Repo } from './github';
+import { github, getTree, type Repo } from './github';
+import { mapLimit } from '../agent/chunking';
 import { IGNORED, CONFIG_FILES } from './imports';
 import type { Attachment } from '../agent/attachments';
 import type { Tag } from './tags';
 
 const STOP = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'what', 'why', 'how', 'can', 'you', 'please', 'fix', 'repo', 'repository', 'file', 'files', 'code', 'make', 'add', 'update', 'change', 'from', 'into', 'about', 'have', 'does', 'not', 'are', 'was', 'its', 'any', 'all', 'our', 'your', 'my', 'me', 'it', 'is', 'in', 'on', 'of', 'to', 'a', 'an']);
-const PER_REPO = 150_000; const MAX_FILES = 40; const FILE_MAX = 80_000;
+const READ_LIMIT = 8 * 1024 * 1024; // one file larger than this is listed, not read
+const PART_CHARS = 18_000_000; // each attachment stays below the 25 MB per-file attachment limit
+const READ_PARALLEL = 8;
 
 export interface Scored { path: string; score: number }
 /** Ranks repository files by how much the question points at them (named paths first, then words that appear in the path). */
@@ -31,31 +34,50 @@ const textFile = (name: string, text: string): Attachment => {
 
 export interface RepoContext { attachments: Attachment[]; label: string }
 
-/** Reads each tagged repository (default branch) and returns one text file per repository plus the label to put in the message. */
+async function readBlob(token: string, full: string, sha: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const d = await github<{ content?: string; encoding?: string }>(token, `/repos/${full}/git/blobs/${sha}`);
+      if (typeof d.content !== 'string') return null;
+      const bytes = d.encoding === 'base64' ? Uint8Array.from(atob(d.content.replace(/\s/g, '')), (c) => c.charCodeAt(0)) : new TextEncoder().encode(d.content);
+      if (bytes.includes(0)) return null; // binary
+      return new TextDecoder().decode(bytes);
+    } catch { /* retry once, then report the file as unreadable */ }
+  }
+  return null;
+}
+
+/** Reads every tagged repository completely (default or tagged branch): the full file list and the full text of every readable file, nothing shortened.
+ *  Very large repositories are split over several attachments; the chat reads large attachments in parts, so nothing is dropped. */
 export async function repoContext(token: string, tags: Tag[], question: string, signal?: AbortSignal): Promise<RepoContext> {
   const out: Attachment[] = [];
   for (const tag of tags.slice(0, 3)) {
     if (signal?.aborted) throw new Error('Cancelled.');
     const info = await github<Repo>(token, `/repos/${tag.repo}`);
-    const branch=tag.branch||info.default_branch;
+    const branch = tag.branch || info.default_branch;
     const { tree, truncated } = await getTree(token, tag.repo, branch);
-    const files = tree.filter((t) => !IGNORED.test(t.path) && (t.size ?? 0) <= FILE_MAX * 2);
-    const listing = files.slice(0, 1200).map((t) => t.path).join('\n') + (files.length > 1200 ? `\n… ${files.length - 1200} more files` : '');
-    const ranked = rankFiles(files.map((f) => f.path), question);
-    // With no pointer in the question, send the orientation files only; with pointers, send what they point at.
-    const orientation = ['README.md','package.json','tsconfig.json','vite.config.ts','next.config.js','next.config.ts','src/main.tsx','src/main.ts','src/App.tsx','app/page.tsx','src/app/page.tsx','.github/workflows/ci.yml','.github/workflows/build.yml'].filter((p) => files.some((f) => f.path === p));
-    const fallback = orientation.map((path) => ({ path, score: 1 })).filter((p) => !ranked.some((r) => r.path === p.path));
-    const picks = [...ranked, ...fallback].slice(0, MAX_FILES);
-    let used = 0; const parts: string[] = [];
-    const bodies = await Promise.all(picks.map(async (p) => ({ path: p.path, text: await readFile(token, tag.repo, p.path, branch) })));
-    for (const b of bodies) {
-      if (b.text === null) continue;
-      const text = b.text.length > FILE_MAX ? `${b.text.slice(0, FILE_MAX)}\n… (file continues; ask about a specific part to read more)` : b.text;
-      if (used + text.length > PER_REPO) continue;
-      used += text.length; parts.push(`=== ${b.path} ===\n${text}`);
-    }
-    const head = `Repository: ${tag.repo}\nAccount: ${tag.repo.split('/')[0]}\nName: ${tag.repo.split('/')[1]}\nBranch: ${branch}${info.private ? '\nVisibility: private' : ''}${truncated ? '\nNote: GitHub listed only part of this large repository.' : ''}\nRead policy: The complete file listing is supplied; attached source files are prioritized by request relevance and project orientation. Only the attached prioritized files have been fetched; additional files require a follow-up repository read. `;
-    out.push(textFile(`repo-${tag.repo.replace('/', '-')}.txt`, `${head}\n\n=== FILE LIST ===\n${listing}\n\n${parts.join('\n\n')}`));
+    const files = tree.filter((t) => !IGNORED.test(t.path));
+    const tooBig = files.filter((t) => (t.size ?? 0) > READ_LIMIT);
+    const readable = files.filter((t) => (t.size ?? 0) <= READ_LIMIT);
+    // Order: files the question points at first, then orientation files, then everything else.
+    const ranked = rankFiles(readable.map((f) => f.path), question).map((r) => r.path);
+    const orientation = ['README.md', 'package.json', 'tsconfig.json', 'vite.config.ts', 'next.config.js', 'next.config.ts', 'src/main.tsx', 'src/main.ts', 'src/App.tsx', 'app/page.tsx', 'src/app/page.tsx'].filter((p) => readable.some((f) => f.path === p));
+    const order = [...new Set([...ranked, ...orientation, ...readable.map((f) => f.path)])];
+    const bySha = new Map(readable.map((f) => [f.path, f.sha]));
+    const bodies = await mapLimit(order, READ_PARALLEL, async (path) => { if (signal?.aborted) throw new Error('Cancelled.'); return { path, text: await readBlob(token, tag.repo, bySha.get(path) as string) }; });
+    const unreadable = bodies.filter((b) => b.text === null).map((b) => b.path);
+    const included = bodies.filter((b) => b.text !== null);
+    const listing = files.map((t) => t.path).join('\n');
+    const notIncluded = [...tooBig.map((t) => `${t.path} (larger than ${READ_LIMIT / 1024 / 1024} MB, not read)`), ...unreadable.map((p) => `${p} (binary or unreadable)`)];
+    const head = `Repository: ${tag.repo}\nAccount: ${tag.repo.split('/')[0]}\nName: ${tag.repo.split('/')[1]}\nBranch: ${branch}${info.private ? '\nVisibility: private' : ''}${truncated ? '\nNote: GitHub listed only part of this very large repository.' : ''}\nRead policy: every readable text file in this repository is included in full below, without shortening. Build output, dependency folders, lock files and binary assets are left out. Anything else that was not read is named under NOT INCLUDED.\nFiles included: ${included.length} of ${files.length}`;
+    const tail = `${notIncluded.length ? `\n\n=== NOT INCLUDED ===\n${notIncluded.join('\n')}` : ''}`;
+    // split into parts that each stay under the attachment size limit
+    const parts: string[][] = [[]]; let size = 0;
+    for (const b of included) { const block = `=== ${b.path} ===\n${b.text}`; if (size + block.length > PART_CHARS && parts[parts.length - 1].length) { parts.push([]); size = 0; } parts[parts.length - 1].push(block); size += block.length; }
+    parts.forEach((blocks, n) => {
+      const name = parts.length === 1 ? `repo-${tag.repo.replace('/', '-')}.txt` : `repo-${tag.repo.replace('/', '-')}-part${n + 1}of${parts.length}.txt`;
+      out.push(textFile(name, `${head}${parts.length > 1 ? `\nPart ${n + 1} of ${parts.length}` : ''}\n\n${n === 0 ? `=== FILE LIST ===\n${listing}\n\n` : ''}${blocks.join('\n\n')}${n === parts.length - 1 ? tail : ''}`));
+    });
   }
   return { attachments: out, label: `Repositories: ${tags.map((t) => `@${t.repo}`).join(', ')}` };
 }

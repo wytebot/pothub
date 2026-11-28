@@ -1105,3 +1105,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* MonyGist GitHub-hosted agent run console */
 .monygist-cloud-agent{margin:12px 0}.cloud-agent-setup{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--surface2)}.cloud-agent-setup h3,.cloud-agent-runs h3{font-size:14px;margin:0 0 8px}.cloud-agent-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.cloud-agent-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}.cloud-agent-form input,.cloud-agent-form select{width:100%;min-width:0}.cloud-agent-form button{grid-column:1/-1}.cloud-agent-config-status{font-size:12px;color:var(--muted);margin:8px 0 0}.cloud-agent-runs{display:flex;flex-direction:column;gap:8px}.cloud-agent-run-list{display:flex;flex-direction:column;gap:6px}.cloud-agent-run{width:100%;display:flex;align-items:center;gap:9px;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);padding:10px;cursor:pointer}.cloud-agent-run.selected{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}.cloud-agent-dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}.cloud-agent-dot.active{background:#d99b22;box-shadow:0 0 0 3px #d99b2225}.cloud-agent-dot.success{background:#238a4b}.cloud-agent-dot.failure{background:var(--danger)}.cloud-agent-run-name{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;font-size:13px}.cloud-agent-run-name small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}.cloud-agent-state{font-size:11px;color:var(--muted);text-transform:capitalize}.cloud-agent-detail{border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:10px}.cloud-agent-jobs{display:grid;gap:8px}.cloud-agent-jobs article{display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:8px;padding:9px;font-size:12px}.cloud-agent-jobs article span,.cloud-agent-jobs article small{color:var(--muted)}.cloud-agent-log{max-height:360px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:var(--surface2);border-radius:8px;padding:10px;font-size:11px;line-height:1.4}.monygist-cloud-agent .rp-chead h2{display:flex;align-items:center;gap:7px}@media(max-width:560px){.cloud-agent-form{grid-template-columns:1fr}.cloud-agent-form button{grid-column:auto}}
 .codelab-cloud-job{border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--surface2)}.codelab-cloud-steps{display:flex;flex-direction:column;gap:4px;font-size:12px}.codelab-cloud-steps small{color:var(--muted)}.codelab-cloud-log{max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:#101010;color:#ddd;border-radius:8px;padding:10px;font-size:11px;line-height:1.4}
+
+/* Codelab fits the phone screen; only the toolbar scrolls sideways. On desktop it uses the width. */
+.codelab-session { min-width: 0; max-width: 100%; overflow-x: clip; }
+.cl2, .cl2 .cl-ws { width: 100%; max-width: 100%; min-width: 0; overflow-x: clip; }
+.cl2 .cl-ws { margin: 0 auto; }
+@media (min-width: 900px) { .cl2 .cl-ws { max-width: min(1400px, 100%); } }
+.cl2 .cl-head { min-width: 0; }
+.cl2 .cl-head .cl-branch { flex: 0 1 160px; min-width: 0; }
+.cl2 .cl-tb { max-width: 100%; }
+.cl2 .cl-files, .cl2 .cl-editor, .cl2 .diff-preview, .cl2 .history-list, .cl2 .cl-tree { min-width: 0; max-width: 100%; }
+.cl2 .editor-shell { max-width: 100%; overflow: auto; }
+.cl2 .history-item, .cl2 .codelab-tool-page { overflow-wrap: anywhere; }
+.cl2 .cl-time { flex: none; margin-left: auto; padding-left: 10px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.cl2 .cl-bar { align-items: center; }
+.cl2 .cl-bar-info { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; }
+
+/* Result popups for Codelab actions */
+.action-popup { position: fixed; z-index: 1300; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 68px); width: min(92vw, 460px); display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 12px 36px rgba(0,0,0,.55); color: var(--text); font-size: 14px; line-height: 1.45; cursor: pointer; animation: action-popup-in .18s ease-out; }
+.action-popup.success { border-color: #2e7d4f; }
+.action-popup.error { border-color: #c0504d; }
+.action-popup-icon { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #0d0d0d; background: #8a8a8a; }
+.action-popup.success .action-popup-icon { background: #4ade80; }
+.action-popup.error .action-popup-icon { background: #f87171; }
+.action-popup-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.action-popup-x { flex: none; background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; padding: 0 2px; cursor: pointer; }
+@keyframes action-popup-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }

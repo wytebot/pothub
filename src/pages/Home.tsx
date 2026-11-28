@@ -561,7 +561,6 @@ export function Home() {
             </div>
           )}
           <TagRow tags={tags} onRemove={(repo) => changeTags(tags.filter((t) => t.repo !== repo))} />
-          <p className="chat-platform-actions muted small">Tag a GitHub repo with @ for repository actions. Try: set GitHub variable NAME=value · run workflow build.yml · show Vercel deployments · set Vercel variable NAME=value. Platform writes ask for confirmation.</p>
           {picking && <RepoPicker query={at?.query ?? ''} tags={tags} onToggle={toggleRepo} onClose={() => { setPicking(false); setAt(null); }} />}
           <div className="composer-row">
             <div className="composer-input-row">
@@ -572,7 +571,7 @@ export function Home() {
             </div>
             <div className="composer-controls-row">
             <div className="plus-wrap" ref={plus}>
-              <button className="plus-button" type="button" aria-label="Attach text or documents" aria-haspopup="menu" aria-expanded={menu} disabled={files.length >= MAX_FILES || (!!serverQuota && !serverQuota.premium && (serverQuota.remaining ?? 0) <= 0)} onClick={() => setMenu((o) => !o)}><Icon name="plus" size={22} /></button>
+              <button className="plus-button" type="button" aria-label="Attach any file or media" aria-haspopup="menu" aria-expanded={menu} disabled={files.length >= MAX_FILES || (!!serverQuota && !serverQuota.premium && (serverQuota.remaining ?? 0) <= 0)} onClick={() => setMenu((o) => !o)}><Icon name="plus" size={22} /></button>
               {menu && (
                 <div className="plus-menu" role="menu">
                   <button role="menuitem" onClick={() => pick(fileIn.current)}><b aria-hidden="true"><Icon name="file" size={18} /></b><span>Attach files<small>Code, text and documents</small></span></button>

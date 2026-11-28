@@ -8,7 +8,7 @@ import codelabCommandWorkflowTemplate from '../../.github/workflows/monygist-cod
 import { notifyDone } from '../notify';
 import { unzipSync, strFromU8 } from 'fflate';
 
-export type Repo = { id: number; name: string; full_name: string; private: boolean; default_branch: string; description?: string };
+export type Repo = { id: number; name: string; full_name: string; private: boolean; default_branch: string; description?: string; pushed_at?: string };
 export type TreeItem = { path: string; type: 'blob' | 'tree'; sha: string; size?: number; mode?: string };
 export type FileChange = { path: string; content: string | null };
 export type Run = { id: number; name: string; title: string; status: string; conclusion: string | null; branch: string; sha: string; url: string; number: number; created: string; event: string };
