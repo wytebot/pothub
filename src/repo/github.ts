@@ -69,7 +69,7 @@ export function safePath(path: string): string {
 
 export const whoami = (token: string) => github<{ login: string }>(token, '/user');
 
-/** The signed-in person's repositories, newest activity first. Free accounts see their 10 most recent. */
+/** The signed-in person's repositories, newest activity first. Free account access is capped at 10 total repositories. */
 export async function listRepos(token: string): Promise<Repo[]> {
   let pro = false;
   try { pro = (await requestSite<{ premium?: boolean }>('/api/billing/status')).premium === true; } catch { /* guests and offline are treated as free */ }
