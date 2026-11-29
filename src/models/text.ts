@@ -13,7 +13,7 @@ export interface TextResult { text: string; /** true when the provider still sto
 export interface ListedLike { id: string; methods: string[]; /** the person's backend fixes this model, so no filtering or ranking applies */ pinned?: boolean; }
 
 /** What each provider can read directly. Everything else is turned into text first, or skipped with a friendly note. */
-const NATIVE: Partial<Record<ProviderId, AttachKind[]>> = {}; // Text-only app: files are extracted to text before being sent.
+const NATIVE: Partial<Record<ProviderId, AttachKind[]>> = { gemini: ['image', 'pdf', 'audio', 'video'], openai: ['image', 'pdf'], anthropic: ['image', 'pdf'] };
 export const nativeKinds = (p: ProviderId): AttachKind[] => NATIVE[p] ?? [];
 /** Only extracted text and document text are eligible for model input. */
 export const unreadable = (p: ProviderId, files: Attachment[]) => files.filter((f) => !['text', 'docx'].includes(f.kind) && !nativeKinds(p).includes(f.kind));
@@ -141,7 +141,7 @@ async function compatRound(p: Compat, secret: string, r: TextRequest, messages: 
   return { text: out, truncated: finish === 'length' };
 }
 
-interface Turn { role: 'user' | 'assistant'; content: string; }
+interface Turn { role: 'user' | 'assistant'; content: string | unknown[]; }
 async function anthropicRound(secret: string, r: TextRequest, messages: Turn[], stream: boolean, onDelta: (t: string) => void): Promise<Round> {
   const res = await call(ENDPOINTS.anthropic.chat, { method: 'POST', signal: r.signal, headers: { ...authHeaders('anthropic', secret), 'Content-Type': 'application/json' }, body: JSON.stringify({ model: r.model, max_tokens: r.maxTokens ?? 16384, system: r.system, messages, ...(stream ? { stream: true } : {}) }) }, secret);
   if (!res.ok) throw await failure(res, secret);
@@ -196,9 +196,9 @@ export async function generateText(p: ProviderId, secret: string, r: TextRequest
     const contents: unknown[] = [...r.history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })), { role: 'user', parts: await geminiParts(r, r.prompt, skip) }];
     truncated = await drive((take) => geminiRound(secret, r, contents, stream, take), (text) => { contents.push({ role: 'model', parts: [{ text }] }, { role: 'user', parts: [{ text: CONTINUE }] }); }, push, r.signal);
   } else if (p === 'anthropic') {
-    // Anthropic reads text only here: attached documents have already been turned into text.
-    let body = ''; for (const f of r.files) { if (skip.includes(f)) continue; if (f.kind === 'text' || f.kind === 'docx') body += `${FILE_HEAD(f.name)}\n\`\`\`\n${await textOf(f)}\n\`\`\`\n\n`; }
-    const messages: Turn[] = [...r.history.map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: `${body}${r.prompt}` }];
+    const blocks: unknown[] = []; for (const f of r.files) { if (skip.includes(f)) continue; if (f.kind === 'text' || f.kind === 'docx') blocks.push({ type: 'text', text: `${FILE_HEAD(f.name)}\n\`\`\`\n${await textOf(f)}\n\`\`\`\n` }); else if (f.kind === 'image') blocks.push({ type: 'image', source: { type: 'base64', media_type: f.mime || 'image/jpeg', data: await base64Of(f.blob) } }); else if (f.kind === 'pdf') blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: await base64Of(f.blob) } }); }
+    blocks.push({ type: 'text', text: r.prompt });
+    const messages: Turn[] = [...r.history.map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: blocks }];
     truncated = await drive((take) => anthropicRound(secret, r, messages, stream, take), (text) => { messages.push({ role: 'assistant', content: text }, { role: 'user', content: CONTINUE }); }, push, r.signal);
   } else if (isCompat(p)) {
     const content: unknown[] = [];
@@ -206,6 +206,7 @@ export async function generateText(p: ProviderId, secret: string, r: TextRequest
       if (skip.includes(f)) continue;
       if (f.kind === 'text' || f.kind === 'docx') content.push({ type: 'text', text: `${FILE_HEAD(f.name)}\n\`\`\`\n${await textOf(f)}\n\`\`\`` });
       else if (f.kind === 'pdf' && p === 'openai') content.push({ type: 'file', file: { filename: f.name, file_data: `data:application/pdf;base64,${await base64Of(f.blob)}` } });
+      else if (f.kind === 'image' && p === 'openai') content.push({ type: 'image_url', image_url: { url: `data:${f.mime || 'image/jpeg'};base64,${await base64Of(f.blob)}` } });
     }
     content.push({ type: 'text', text: r.prompt });
     const messages: unknown[] = [{ role: 'system', content: r.system }, ...r.history.map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: content.length === 1 ? r.prompt : content }];

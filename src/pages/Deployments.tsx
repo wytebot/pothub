@@ -59,7 +59,7 @@ export function Deployments() {
             <Select label="Repository" value={repo?.full_name ?? ''} options={repos.map((r) => ({ value: r.full_name, label: r.full_name }))} onChange={pickRepo} className="rp-sel" />
           </div>
           {error && <p className="rp-err" role="alert">{error}{/401|expired|Bad credentials/i.test(error) ? ' Reconnect GitHub in Codelab.' : ''}</p>}
-          {tab === 'github' ? <GithubTab token={token} repo={repo} /> : <VercelTab ghToken={token} repo={repo} />}
+          <div hidden={tab !== 'github'}><GithubTab token={token} repo={repo} /></div><div hidden={tab !== 'vercel'}><VercelTab ghToken={token} repo={repo} /></div>
         </>
       )}
     </section>
