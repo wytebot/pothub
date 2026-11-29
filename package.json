@@ -1,7 +1,7 @@
 {
   "name": "monygist",
   "private": true,
-  "version": "0.16.18",
+  "version": "0.16.21",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check:raw-imports": "node scripts/check-raw-imports.mjs",
     "test": "node scripts/check-native-dialogs.mjs && vitest run",
-    "android:sync": "npm run build && cap sync android && node scripts/copy-google-services.mjs && node scripts/copy-android-resources.mjs",
+    "android:sync": "npm run build && cap sync android && node scripts/copy-google-services.mjs && node scripts/copy-android-resources.mjs && node scripts/patch-native-oauth-manifest.mjs",
     "check:dialogs": "node scripts/check-native-dialogs.mjs",
     "test:agent-workflow": "node --test scripts/monygist-agent.test.mjs"
   },
