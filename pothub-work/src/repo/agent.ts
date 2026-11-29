@@ -81,7 +81,7 @@ export function packBlocks(blocks: Block[], size: number): string[] {
   return groupByBudget(items, size).map((g) => g.join('\n\n'));
 }
 
-export const LIMITS = { direct: 70_000, chunk: 30_000 };
+export const LIMITS = { direct: 30_000, chunk: 14_000 };
 
 /**
  * Answers a question about many files. Small sets go in one request. Larger sets (or any set a provider refuses as too large)
@@ -100,10 +100,10 @@ export async function askOverFiles(o: Omit<Ask, 'prompt'> & { blocks: Block[]; h
   let size = LIMITS.chunk; let notes: string[] = []; const seen: { model?: TextModel } = {};
   for (let round = 0; round < 3; round++) {
     const pieces = packBlocks(o.blocks, size);
-    const s = log.start('cmd', `read ${pieces.length} part${pieces.length === 1 ? '' : 's'} · ${Math.round(size / 1000)}k chars each · 4 at a time`);
+    const s = log.start('cmd', `read ${pieces.length} part${pieces.length === 1 ? '' : 's'} sequentially · ${Math.round(size / 1000)}k chars each to avoid provider rate spikes`);
     try {
       let done = 0;
-      notes = await mapLimit(pieces, 4, async (piece, i) => {
+      notes = await mapLimit(pieces, 1, async (piece, i) => {
         const r = await ask(`${o.system}\n\nYou are reading part ${i + 1} of ${pieces.length} of the repository material. Report only what matters for the task; do not write the final answer yet.`,
           `${o.header}\n\nTask for this part: ${o.mapTask}\n\n${piece}`, false, `reading part ${i + 1} of ${pieces.length}`);
         seen.model = r.model; log.update(s, { detail: `${++done}/${pieces.length} read` });
@@ -120,7 +120,7 @@ export async function askOverFiles(o: Omit<Ask, 'prompt'> & { blocks: Block[]; h
   if (joined.length > LIMITS.direct) {
     const groups = groupByBudget(notes, LIMITS.chunk);
     const s = log.start('cmd', `condense ${notes.length} notes in ${groups.length} groups`);
-    const cond = await mapLimit(groups, 3, async (g) => (await ask(o.system, `Merge these notes into shorter notes. Keep every file path, line, error and exact name.\n\n${g.join('\n\n')}`, false, 'condensing notes')).text);
+    const cond = await mapLimit(groups, 1, async (g) => (await ask(o.system, `Merge these notes into shorter notes. Keep every file path, line, error and exact name.\n\n${g.join('\n\n')}`, false, 'condensing notes')).text);
     log.done(s); joined = cond.join('\n\n');
   }
   const s = log.start('cmd', 'write the answer from the notes');

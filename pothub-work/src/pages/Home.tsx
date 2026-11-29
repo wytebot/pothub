@@ -28,7 +28,7 @@ import { Icon } from '../ui/Icon';
 import { detectLocal, runLocal } from '../agent/local';
 import { RepoPicker, TagRow } from '../ui/RepoPicker';
 import { atQuery, loadKept, saveKept, toggleTag, type Tag, type TagMode } from '../repo/tags';
-import { repoContext } from '../repo/context';
+import { startRepoReading, readNextRepoReadingChunk, getRepoReadingState, appendRepoReadingNote, rollbackRepoReadingChunk, type RepoReadingState, REPO_READING_CHUNK_CHARS } from '../repo/context';
 import { loadGithubToken, dispatchMonyGistAgent, dispatchGithubWorkflow, setGithubRepoVariable, github } from '../repo/github';
 import { loadVercelToken, vcProjects, vcDeployments, setVercelProjectVariable } from '../repo/vercel';
 import { GeneratedCommitMenu } from '../ui/GeneratedCommitMenu';
@@ -58,6 +58,7 @@ const logs = new Map<string, RunLog>();
 const outFiles = new Map<string, OutFile>();
 const keepArtifact = (id: string, file: OutFile) => { outFiles.set(id, file); void putArtifact(id, file).catch(() => {}); };
 const sent = new Map<string, Attachment[]>();
+const sentPrompts = new Map<string, string>();
 const GLYPH: Record<string, string> = { pdf: 'PDF', docx: 'DOC', text: 'TXT', office: 'DOC', archive: 'ZIP', binary: 'FILE' };
 /** Messages as they come back from storage: files built last time are gone, and a request that was still running is checked against the job list. */
 function revive(all: Msg[]): Msg[] {
@@ -127,6 +128,7 @@ function Reply({ m }: { m: Msg }) {
 export function Home() {
   const dialog=useDialog();
   const [messages, setMessages] = useState<Msg[]>([]);
+  const [repoReading, setRepoReading] = useState<RepoReadingState | null>(null);
   const [ready, setReady] = useState(false);
   const [buildDialogPrompt, setBuildDialogPrompt] = useState('');
 
@@ -187,7 +189,7 @@ export function Home() {
         }
       }
     } catch { msgs = []; cid = ''; }
-    idRef.current = cid; setCurrentChatId(cid); fromLoad.current = msgs; setMessages(msgs); setReady(true);
+    idRef.current = cid; setCurrentChatId(cid); fromLoad.current = msgs; setMessages(msgs); setRepoReading(cid ? await getRepoReadingState(cid).catch(()=>undefined) ?? null : null); setReady(true);
   }, []);
   useEffect(() => { void loadChat(currentChatId()); }, [loadChat]);
   useEffect(() => {
@@ -308,10 +310,11 @@ export function Home() {
   const stopAll = () => { abort.current?.abort(); following.current.forEach((c) => c.abort()); };
 
   const run = async (id: string, prompt: string, log: RunLog, atts: Attachment[], history: ChatTurn[]) => {
+    const chatIdForRun=idRef.current;
     const ctl = new AbortController(); abort.current = ctl; const signal = ctl.signal; live.current.add(id); runningId.current = id;
     let partial = '';
     try {
-      const repoTagged = /^Repositories:\s/m.test(prompt);
+      const repoTagged = /^Repositories:\s/m.test(prompt) || atts.some(a => a.name.startsWith('repo-reading-chunk-'));
       const agentPrompt = repoTagged ? `You are acting as MonyGist's repository engineering agent. Treat the attached repository context as source material, inspect the repository file list and every supplied relevant file before answering, trace dependencies and related flows, and propose or implement a complete root-cause fix rather than a superficial snippet. Be explicit about files, tests, build checks and anything that requires GitHub Actions execution. Never claim changes were committed or builds passed unless an available tool actually did it.\n\n${prompt}` : prompt;
       const { text, flags } = parseCommands(agentPrompt);
       if (flags.models) { await runInfo(prompt, log, signal); patch(id, { state: 'done', text: 'These are the models your connected providers offer right now.' }); return; }
@@ -327,7 +330,18 @@ export function Home() {
       }
       // Recall prior chats and recover locally stored generated files for continuity requests.
       const recalled = await recallPreviousChats(prompt, idRef.current, log);
-      const contextualHistory = recalled.length ? [...recalled, ...history] : history;
+      let contextualHistory = recalled.length ? [...recalled, ...history] : history;
+      const repoChunkRequest=atts.some(a=>a.name.startsWith('repo-reading-chunk-'));
+      if(repoChunkRequest){
+        // Chunk summaries are carried in the persistent investigation notes/current prompt; exclude duplicate raw chunk exchanges.
+        const kept:ChatTurn[]=[]; let skipAssistant=false;
+        for(const turn of contextualHistory){
+          if(turn.role==='user' && /(?:Continue the saved repository investigation|Continue repository reading · chunk|Repository @[^\n]+ is being inspected|repository is too large to read in one request)/i.test(turn.text)){skipAssistant=true;continue;}
+          if(turn.role==='assistant' && skipAssistant){skipAssistant=false;continue;}
+          skipAssistant=false; kept.push(turn);
+        }
+        contextualHistory=kept.slice(-8);
+      }
       // Text-only routing: every prompt is handled by a text model, including legacy media prompts.
       let last = 0;
       const out = await runText({ prompt, files: atts, web: true, history: contextualHistory, job: { chatId: idRef.current, msgId: id }, prefer: flags.prefer ?? getSettings().priority, signal, log, onText: (t) => {
@@ -336,8 +350,10 @@ export function Home() {
       if (out.file) keepArtifact(id, out.file);
       log.say('ok', 'done');
       patch(id, { state: 'done', kind: 'text', text: out.text, notes: out.notes.length ? out.notes : undefined, sources: out.sources?.length ? out.sources : undefined, fileOut: out.file ? { name: out.file.name, size: out.file.blob.size } : undefined });
+      if (chatIdForRun) { const reading = await getRepoReadingState(chatIdForRun).catch(()=>undefined); if (reading?.pendingChunk) { await appendRepoReadingNote(chatIdForRun, reading.pendingChunk, out.text); const updated=await getRepoReadingState(chatIdForRun); if(idRef.current===chatIdForRun)setRepoReading(updated??null); } }
       return;
     } catch (e) {
+      if(chatIdForRun){ const restored=await rollbackRepoReadingChunk(chatIdForRun).catch(()=>undefined); if(restored&&idRef.current===chatIdForRun) setRepoReading(restored); }
       log.settle('failed');
       const n = friendlyNote(e, { task: 'text', step: log.lastStep() });
       log.say(n.cancelled ? 'warn' : 'err', n.cancelled ? 'cancelled' : (e instanceof Error ? e.message : 'failed'));
@@ -346,14 +362,14 @@ export function Home() {
   };
 
   /** Starts a request. With `replace`, the answer to an earlier message is redone in place instead of adding a new exchange. */
-  const begin = (prompt: string, atts: Attachment[], replace?: { id: string; before: Msg[]; userId?: string }) => {
+  const begin = (prompt: string, atts: Attachment[], replace?: { id: string; before: Msg[]; userId?: string }, displayPrompt = prompt) => {
     const id = replace?.id ?? uid(); const log = new RunLog(); logs.set(id, log); outFiles.delete(id);
     const history = historyOf(replace ? replace.before : messages);
     if (replace) {
-      if (replace.userId) { sent.set(replace.userId, atts); setMessages((ms) => ms.map((m) => m.id === replace.userId ? { ...m, text: prompt, files: atts.map(meta) } : m.id === id ? { id, role: 'assistant', text: '', state: 'working' } : m)); }
+      if (replace.userId) { sent.set(replace.userId, atts); sentPrompts.set(replace.userId,prompt); setMessages((ms) => ms.map((m) => m.id === replace.userId ? { ...m, text: displayPrompt, files: atts.map(meta) } : m.id === id ? { id, role: 'assistant', text: '', state: 'working' } : m)); }
       else setMessages((ms) => ms.map((m) => (m.id === id ? { id, role: 'assistant', text: '', state: 'working' } : m)));
     }
-    else { if (!idRef.current) { idRef.current = uid(); created.current = Date.now(); setCurrentChatId(idRef.current); } const userId = uid(); sent.set(userId, atts); setMessages((ms) => [...ms, { id: userId, role: 'user', text: prompt, files: atts.map(meta) }, { id, role: 'assistant', text: '', state: 'working' }]); }
+    else { if (!idRef.current) { idRef.current = uid(); created.current = Date.now(); setCurrentChatId(idRef.current); } const userId = uid(); sent.set(userId, atts); sentPrompts.set(userId,prompt); setMessages((ms) => [...ms, { id: userId, role: 'user', text: displayPrompt, files: atts.map(meta) }, { id, role: 'assistant', text: '', state: 'working' }]); }
     setActive(true); void run(id, prompt, log, atts, history);
   };
   const appendActionExchange = (prompt: string, answer: string) => {
@@ -373,7 +389,7 @@ export function Home() {
       appendActionExchange(`Cloud build failure log imported from Deployments for ${draft.repo}`,report);
       setIdea(`Fix the failed build in ${draft.repo}. Use the imported diagnosis and logs, inspect affected repository files, correct the root cause, run relevant checks, and create a ZIP patch for manual GitHub upload. If I have Pro, offer automated commit after confirmation.`);
       setFileNote('The build logs were imported and MonyGist is generating an explanation. A repair request is prefilled for you to send after the explanation.');
-      void (async()=>{let prompt=report;let attachments:Attachment[]=[];try{const gh=await loadGithubToken();if(gh){const ctx=await repoContext(gh,contextTags,`Explain the root cause of this failed build from the logs, show evidence, identify likely affected files, and give clear corrective steps. Do not write or modify code.`);prompt=`${ctx.label}\n\n${report}\n\nExplain the failure with evidence, affected files and corrective steps only. Do not write code or commit anything.`;attachments=ctx.attachments;}}catch{/* log-only diagnosis is still useful without repo context */}begin(prompt,attachments);})();
+      void (async()=>{let prompt=report;let attachments:Attachment[]=[];try{const gh=await loadGithubToken();if(gh&&idRef.current){const reading=await startRepoReading(gh,idRef.current,contextTags,`Diagnose the imported failed build logs for ${draft.repo}; identify affected files and likely root cause.`);const chunk=await readNextRepoReadingChunk(gh,reading);setRepoReading(chunk.state);attachments=[chunk.attachment];prompt=`Repositories: ${contextTags.map(t=>`@${t.repo}`).join(', ')}\n\n${report}\n\n${chunk.hasMore?'The repository is too large to read in one request. Explain that you are reading it in chunks, analyze this first chunk against the build logs, show evidence and what remains unread, and ask the user to reply Continue. End with a “Next files to prioritize” list using only paths shown in the chunk. Do not claim a confirmed root cause without evidence.':'Analyze the imported build logs and repository context with evidence, identify likely affected files and root cause, and give clear corrective steps. Do not write code or commit anything.'}`;}}catch{/* log-only diagnosis is still useful without repo context */}begin(prompt,attachments,undefined,`Analyze imported build failure for ${draft.repo} · repository context${attachments.length?' attached':''}`);})();
     } catch { localStorage.removeItem(key); }
   },[ready]);
   const runChatAction = async (prompt: string, action: ChatAction): Promise<boolean> => {
@@ -421,17 +437,41 @@ export function Home() {
       setBuildDialogPrompt(prompt); setIdea(''); return;
     }
     const action=detectChatAction(prompt); if(action && !editing) { await runChatAction(prompt,action); setIdea('');setFiles([]);setFileNote('');return; }
-    // Tagged repositories: read them now (account, name, file list and the files the question points at) and send them with the message.
-    let sendPrompt = prompt; let sendAtts = atts;
-    if (tags.length) {
-      try {
+    // Tagged repository reading is now resumable: only one bounded chunk is read per turn.
+    let sendPrompt = prompt; let sendAtts = atts; let displayPrompt = prompt;
+    const isContinue = /^continue(?:\b|[.!\s])/i.test(prompt) || /^(?:read (?:the )?(?:next|remaining) (?:chunk|part|files?)|next chunk|next part|access the rest)(?:[.!\s]*)$/i.test(prompt);
+    const restartReading = /\b(?:restart|start over|new repo(?:sitory)? scan|new issue analysis)\b/i.test(prompt);
+    const contextController=(tags.length||isContinue)?new AbortController():null;
+    if(contextController){abort.current=contextController;setActive(true);}
+    let contextChatId=idRef.current;
+    try {
+      let chatId = idRef.current;
+      if (!chatId) { chatId = uid(); idRef.current = chatId; created.current = Date.now(); setCurrentChatId(chatId); }
+      contextChatId=chatId;
+      const savedReading = await getRepoReadingState(chatId).catch(()=>undefined);
+      if (isContinue && savedReading && !savedReading.complete) {
+        const token = await loadGithubToken(); if (!token) throw new Error('Continuing repository reading requires the connected GitHub session. Reconnect GitHub in Codelab.');
+        setFileNote(`Reading repository chunk ${savedReading.chunkNumber+1}…`);
+        const chunk = await readNextRepoReadingChunk(token, savedReading, contextController?.signal);
+        const notes = savedReading.notes.length ? savedReading.notes.join('\n\n') : 'No prior findings summary is saved yet; use the earlier chat responses as context.';
+        sendPrompt = `Continue the saved repository investigation for the original issue: ${savedReading.question}\n\nPreviously read findings (persistent notes):\n${notes}\n\nYou are reading chunk ${chunk.chunkNumber}. Use these notes to guide what to inspect, avoid repeating earlier findings, and connect this chunk to the original issue. ${chunk.hasMore ? 'Keep the chunk update concise; explain what this chunk reveals, its relationship to the issue and what remains unread. Tell the user the repository is being read in chunks and ask them to reply Continue to read the next chunk. End with a short “Next files to prioritize” list using only paths from the remaining-path candidates provided in the chunk.' : 'This is the final repository chunk. Combine all previous notes and current evidence into a consolidated analysis, identify confirmed causes versus hypotheses, and give the recommended solution. Do not ask to Continue unless the output itself is cut off.'}`;
+        sendAtts = [...atts, chunk.attachment]; displayPrompt=`Continue repository reading · chunk ${chunk.chunkNumber} · ${chunk.repoLabel}`; setRepoReading(chunk.state);
+      } else if (savedReading && tags.length && !restartReading && tags.map(t=>t.repo).join(',')===savedReading.repos.map(r=>r.repo).join(',')) {
+        const notes=savedReading.notes.join('\n\n')||'Previous chunk findings are available in this chat history.';
+        sendPrompt=`Follow-up question about the saved repository investigation (${savedReading.repos.map(r=>r.repo).join(', ')}): ${prompt}\n\nSaved investigation findings:\n${notes}\n\n${savedReading.complete?'All eligible repository files have been read for the saved investigation. Answer the follow-up using the combined findings and evidence.':'Answer using only material already inspected and clearly state if this follow-up requires reading more repository files. The user can reply Continue to inspect the next chunk.'} Do not restart the reading or claim uninspected files were checked.`;
+      } else if (tags.length && !isContinue) {
         const token = await loadGithubToken();
         if (!token) throw new Error('Tagged repositories need GitHub. Open Codelab and connect GitHub, or remove the tag.');
-        setFileNote(`Reading ${tags.map((t) => t.repo).join(', ')}…`);
-        const ctx = await repoContext(token, tags, prompt);
-        sendPrompt = `${ctx.label}\n\n${prompt}`; sendAtts = [...atts, ...ctx.attachments];
-      } catch (e) { setFileNote(e instanceof Error ? e.message : 'The repository could not be read.'); return; }
-    }
+        setFileNote(`Preparing repository reading plan for ${tags.map((t) => t.repo).join(', ')}…`);
+        const reading = await startRepoReading(token, chatId, tags, prompt, contextController?.signal);
+        const estimatedSize=reading.repos.reduce((n,r)=>n+r.totalBytes,0);
+        if(estimatedSize>REPO_READING_CHUNK_CHARS) setFileNote('This repository is too large to read in one request. MonyGist will read it in chunks for better results; starting with chunk 1.');
+        const chunk = await readNextRepoReadingChunk(token, reading, contextController?.signal);
+        const large = chunk.hasMore;
+        sendPrompt = `Repository ${chunk.repoLabel} is being inspected for this question: ${prompt}\n\n${large ? 'The repository is too large to read in one request. Tell the user clearly that it will be inspected in smaller chunks for better results. Explain this is chunk 1, give concise progress findings (keep this chunk response focused), summarize what this chunk reveals and its relationship to the issue, note that remaining files have not yet been read, and ask the user to reply Continue to access the rest. End with a short “Next files to prioritize” list using only paths from the remaining-path candidates provided. Do not claim a final root cause unless this chunk contains sufficient direct evidence.' : 'This repository fits in the current reading request. Analyze the provided repository material with evidence, relate it to the issue, and provide a complete answer.'}`;
+        sendAtts = [...atts, chunk.attachment]; setRepoReading(chunk.state);
+      }
+    } catch (e) { if(contextChatId){const restored=await rollbackRepoReadingChunk(contextChatId).catch(()=>undefined);if(restored&&idRef.current===contextChatId)setRepoReading(restored);} if(contextController){abort.current=null;setActive(false);} setFileNote(e instanceof Error ? e.message : 'The repository could not be read.'); return; }
     let postSendQuotaNote = '';
     if (atts.length) {
       try {
@@ -439,13 +479,17 @@ export function Home() {
         if (!quota.premium && quota.remaining === 0 && quota.resetAt) postSendQuotaNote = `You have used all ${FILE_ANALYSIS_LIMIT} file analyses for this 24-hour inactivity window. You can come back after ${formatQuotaReset(quota.resetAt)}.`;
       } catch (e) {
         const message = e instanceof Error ? e.message : 'File allowance could not be verified.';
+        if(contextChatId){const restored=await rollbackRepoReadingChunk(contextChatId).catch(()=>undefined);if(restored&&idRef.current===contextChatId)setRepoReading(restored);}
         try { const latest = await getFileQuota(); setServerQuota(latest); if (!latest.premium) setFileNote(latest.remaining === 0 && latest.resetAt ? `Free file-analysis allowance reached. You can come back after ${formatQuotaReset(latest.resetAt)}.` : message); else setFileNote(message); }
         catch { setFileNote(message); }
+        if(contextController){abort.current=null;setActive(false);}
         return;
       }
     }
-    if (editing) { begin(sendPrompt, sendAtts, { id: editing.assistantId, before: editing.before, userId: editing.userId }); setEditing(null); }
-    else begin(sendPrompt, sendAtts);
+    if(contextController && (contextController.signal.aborted || (contextChatId && contextChatId!==idRef.current))){const restored=await rollbackRepoReadingChunk(contextChatId).catch(()=>undefined);if(restored&&idRef.current===contextChatId)setRepoReading(restored);abort.current=null;setActive(false);setFileNote('Repository reading was cancelled before sending. Open the original chat and Continue to resume.');return;}
+    if(contextController){abort.current=null;}
+    if (editing) { begin(sendPrompt, sendAtts, { id: editing.assistantId, before: editing.before, userId: editing.userId }, prompt); setEditing(null); }
+    else begin(sendPrompt, sendAtts, undefined, displayPrompt);
     setIdea(''); setFiles([]); setFileNote(postSendQuotaNote); setMenu(false); setPicking(false); setAt(null);
     // Coding requests also enqueue a repo-owned GitHub Actions job. The app is not needed after dispatch.
     const cloudRepairIntent = /\b(fix|repair|debug|implement|build|refactor|update|upgrade|patch|resolve|make .*work|add .*feature|code)\b/i.test(prompt) && tags.length > 0;
@@ -470,9 +514,9 @@ export function Home() {
   const redo = (assistantId: string) => {
     if (active) return; const i = messages.findIndex((m) => m.id === assistantId); const u = messages[i - 1];
     if (i < 1 || u?.role !== 'user') return;
-    const atts = sent.get(u.id) ?? [];
+    const atts = sent.get(u.id) ?? []; const redoPrompt=sentPrompts.get(u.id) ?? u.text;
     if (u.files?.length && !atts.length) { setIdea(u.text); setFileNote('Those files are no longer in memory. Attach them again, then send.'); input.current?.focus(); return; }
-    begin(u.text, atts, { id: assistantId, before: messages.slice(0, i - 1) });
+    begin(redoPrompt, atts, { id: assistantId, before: messages.slice(0, i - 1) }, u.text);
   };
   const flash = (k: string) => { setCopied(k); setTimeout(() => setCopied((c) => (c === k ? '' : c)), 1500); };
   const copyText = (key: string, t: string) => { void navigator.clipboard?.writeText(t).then(() => flash(key)).catch(() => flash(`${key}!`)); };
@@ -536,6 +580,7 @@ export function Home() {
                     : <button className="ia" aria-label={'Save as file'} title={'Save as file'} onClick={() => void download(m)}><Icon name="download" size={16} /></button>)}
                   {m.fileOut && <GeneratedCommitMenu artifactId={m.id} artifactName={m.fileOut.name} />}
                   {m.kind === 'text' && m.state === 'done' && /length limit|cut short/.test((m.notes ?? []).join(' ')) && <button className="ia" aria-label="Continue" title="Continue where it stopped" disabled={active} onClick={() => send('Continue exactly where you stopped.')}><Icon name="continue" size={16} /></button>}
+                  {repoReading && !repoReading.complete && m.state === 'done' && messages.filter(x=>x.role==='assistant'&&x.state==='done').at(-1)?.id===m.id && <button className="btn sm" disabled={active} onClick={()=>send('Continue')}><Icon name="continue" size={15}/> Read next repository chunk</button>}
                   <button className="ia" aria-label={m.state === 'error' ? 'Try again' : 'Regenerate'} title={m.state === 'error' ? 'Try again' : 'Regenerate'} disabled={active} onClick={() => redo(m.id)}><Icon name="refresh" size={16} /></button>
                 </div>
               )}
@@ -554,6 +599,7 @@ export function Home() {
         )}
         {editing && <div className="notice" role="status">Editing this request. Sending will update its existing reply instead of adding a new conversation entry. <button className="btn" onClick={() => { setEditing(null); setIdea(''); setFiles([]); }}>Cancel edit</button></div>}
         {fileNote && <p className="attach-note" role="status">{fileNote}</p>}
+        {repoReading && !repoReading.complete && <div className="notice" role="status"><strong>Repository reading in progress · chunk {repoReading.chunkNumber}</strong><span>Findings and the reading cursor are saved in this chat. Use Continue to inspect the next relevant files.</span></div>}
         <div className="chat-composer">
           {files.length > 0 && (
             <div className="attach-row" aria-label="Attached files">
