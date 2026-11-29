@@ -31,7 +31,7 @@ const textFile = (name: string, text: string): Attachment => {
 };
 
 // Interactive, resumable repository reading for chat. Only one bounded chunk is fetched per user turn.
-export const REPO_READING_CHUNK_CHARS = 24_000;
+export const REPO_READING_CHUNK_CHARS = 12_000;
 export const REPO_READING_STATE_PREFIX = 'monygist.repo-reading.v1:';
 export interface RepoReadingFile { path: string; sha: string; size: number }
 export interface RepoReadingPlan {
@@ -95,7 +95,7 @@ export async function readNextRepoReadingChunk(token: string, input: RepoReading
     const text = await readBlobText(token, repo.repo, file.sha);
     if (text === null) { repo.fileIndex++; repo.fileOffset=0; filesVisited++; continue; }
     const header = `### Repository ${repo.repo} (${repo.branch})\n### File ${file.path}\n`;
-    const maxPiece = Math.max(1200, Math.min(18_000, budget-header.length-30));
+    const maxPiece = Math.max(1200, Math.min(10_000, budget-header.length-30));
     if (budget <= header.length+500 && blocks.length) break;
     const start = Math.min(repo.fileOffset, text.length);
     const piece = text.slice(start, start+maxPiece);

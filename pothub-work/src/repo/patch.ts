@@ -53,20 +53,29 @@ export function applyBlocks(original: string, blocks: EditBlock[]): { ok: true; 
 export interface Affected { path: string; action: 'edit' | 'create' | 'delete'; reason: string }
 export function parseAffected(text: string): Affected[] {
   const blocks = [...text.matchAll(/```json\s*([\s\S]*?)```/gi)].map((m) => m[1]);
+  const normalize = (list: unknown): Affected[] => {
+    if (!Array.isArray(list)) return [];
+    const out: Affected[] = [];
+    for (const x of list) {
+      const o = x as { path?: unknown; action?: unknown; reason?: unknown };
+      if (typeof o?.path !== 'string' || !o.path.trim()) continue;
+      const action = o.action === 'create' || o.action === 'delete' ? o.action : 'edit';
+      out.push({ path: o.path.trim().replace(/^\.\//, ''), action, reason: typeof o.reason === 'string' ? o.reason.slice(0, 240) : '' });
+    }
+    return out.slice(0, 12);
+  };
   for (const raw of blocks.reverse()) {
     try {
       const j = JSON.parse(raw) as unknown;
       const list = Array.isArray(j) ? j : (j as { files?: unknown }).files;
-      if (!Array.isArray(list)) continue;
-      const out: Affected[] = [];
-      for (const x of list) {
-        const o = x as { path?: unknown; action?: unknown; reason?: unknown };
-        if (typeof o?.path !== 'string' || !o.path.trim()) continue;
-        const action = o.action === 'create' || o.action === 'delete' ? o.action : 'edit';
-        out.push({ path: o.path.trim().replace(/^\.?\//, ''), action, reason: typeof o.reason === 'string' ? o.reason.slice(0, 240) : '' });
-      }
-      if (out.length) return out.slice(0, 12);
-    } catch { /* try the next block */ }
+      const out = normalize(list); if (out.length) return out;
+    } catch { /* use tolerant recovery below for truncated JSON */ }
+  }
+  // Recover complete objects from a JSON fence cut off by a provider's output limit.
+  const partial = [...text.matchAll(/```json\s*([\s\S]*?)(?:```|$)/gi)].map(m => m[1]);
+  for (const body of partial.reverse()) {
+    const objects = [...body.matchAll(/\{[^{}]*\}/g)].map(m => { try { return JSON.parse(m[0]); } catch { return null; } }).filter(Boolean);
+    const out = normalize(objects); if (out.length) return out;
   }
   return [];
 }

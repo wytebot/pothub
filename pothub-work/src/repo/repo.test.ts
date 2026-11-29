@@ -60,6 +60,8 @@ describe('patches', () => {
     expect(parseAffected(t)).toEqual([{ path: 'src/a.ts', action: 'edit', reason: 'r' }, { path: 'b.ts', action: 'edit', reason: '' }]);
     expect(stripAffected(t)).toBe('Root cause.');
     expect(parseAffected('no block')).toEqual([]);
+    const truncatedJson = ['```json', '{"files":[{"path":"src/recovered.ts","action":"edit","reason":"truncated response"},'].join(String.fromCharCode(10));
+    expect(parseAffected(truncatedJson)).toEqual([{ path: 'src/recovered.ts', action: 'edit', reason: 'truncated response' }]);
   });
   it('refuses truncated, placeholder and invalid output before it is committed', () => {
     expect(balanced('const a = {b: [1, `x${1}`]}; // )')).toBe(true);

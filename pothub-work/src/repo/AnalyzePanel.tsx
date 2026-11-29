@@ -36,7 +36,7 @@ export function AnalyzePanel({ failure, token, collapsed, onCollapse, onCommitte
   const [fixBundle, setFixBundle] = useState<Blob|null>(null);
   const [fixBundleName, setFixBundleName] = useState('');
   const [error, setError] = useState('');
-  const [ask, setAsk] = useState(''); const [busy, setBusy] = useState(false); const [deployCheck, setDeployCheck] = useState('');
+  const [ask, setAsk] = useState(''); const [busy, setBusy] = useState(false); const [recoveringFiles, setRecoveringFiles] = useState(false); const [deployCheck, setDeployCheck] = useState('');
   const add = (role: Msg['role'], text: string) => setMsgs((m) => [...m, { id: ++seq.current, role, text }]);
   const stream = () => { let last = 0; return (t: string) => { const now = Date.now(); if (now - last < 90) return; last = now; setLive(t); }; };
 
@@ -104,6 +104,20 @@ export function AnalyzePanel({ failure, token, collapsed, onCollapse, onCommitte
       if (isCancel(e)) { log.say('warn', 'stopped'); setPhase('ready'); return; }
       const m = e instanceof Error ? e.message : 'The fix failed.'; log.say('err', m); setError(m); setPhase('ready');
     } finally { ctl.current = null; }
+  };
+
+  const recoverAffectedFiles = async () => {
+    if (!analysis || recoveringFiles || running) return;
+    setRecoveringFiles(true); setError('');
+    const c = new AbortController(); ctl.current = c;
+    try {
+      const history = msgs.filter(m => m.role !== 'tool').map(m => ({ role: m.role as 'user' | 'assistant', text: m.text }));
+      const answer = await followUp(failure, analysis, history, 'The analysis text may have been cut off before its machine-readable affected-files list. Based only on the evidence in the analysis and repository, return ONLY a complete fenced JSON block in the exact format {"files":[{"path":"...","action":"edit|create|delete","reason":"..."}]}. Include only files that actually need changes. If uncertain, return {"files":[]}.', { signal: c.signal, log, onText: stream() });
+      const affected = parseAffected(answer);
+      if (!affected.length) { add('assistant', answer); setError('Could not safely recover affected files. The analysis is preserved; ask a follow-up or rerun analysis.'); }
+      else { setAnalysis(prev => prev ? { ...prev, affected, text: `${prev.text}\n\nRecovered affected-file list:\n${answer}` } : prev); add('assistant', `Recovered affected files from a follow-up: ${affected.map(a => `${a.action} ${a.path}`).join(', ')}`); }
+    } catch(e) { if (!isCancel(e)) setError(e instanceof Error ? e.message : 'Could not recover affected files.'); }
+    finally { setRecoveringFiles(false); ctl.current = null; setLive(''); }
   };
 
   const sendAnalysisToChat = () => {
@@ -177,6 +191,7 @@ export function AnalyzePanel({ failure, token, collapsed, onCollapse, onCommitte
         <footer className="rp-mfoot">
           {analysis && <button className="btn" onClick={sendAnalysisToChat}>Continue in chat</button>}
           {canFix && <button className="btn primary rp-fix" onClick={() => void fix()}>Fix {analysis!.affected.length} file{analysis!.affected.length === 1 ? '' : 's'}</button>}
+          {phase === 'ready' && analysis && analysis.affected.length === 0 && <button className="btn" disabled={recoveringFiles} onClick={() => void recoverAffectedFiles()}>{recoveringFiles ? 'Recovering file list…' : 'Recover affected files for Fix'}</button>}
           {running && <button className="btn" onClick={() => void stopTask()}>Stop task</button>}
           {phase === 'error' && <button className="btn primary" onClick={() => void start()}>Try again</button>}
           {phase === 'ready' && analysis && analysis.affected.length === 0 && <span className="rp-hint">No repository file needs to change.</span>}

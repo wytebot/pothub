@@ -67,6 +67,28 @@ export async function askAgent(o: Ask): Promise<Answer> {
   throw lastErr instanceof Error ? lastErr : new Error('No model answered. Try again in a moment.');
 }
 
+
+/** Completes provider-truncated analysis outputs in bounded continuation calls. */
+async function askComplete(o: Ask, role = 'continuing the analysis', maxRounds = 6): Promise<Answer> {
+  let answer = await askAgent(o);
+  let stitched = answer.text;
+  let truncated = answer.truncated;
+  for (let round = 0; truncated && round < maxRounds && !o.signal.aborted; round++) {
+    o.log.say('info', `Output limit reached · continuing ${round + 1}/${maxRounds}`);
+    const continuation = await askAgent({
+      ...o, role,
+      history: [...(o.history ?? []), { role: 'assistant', text: stitched }],
+      prompt: 'Continue from the exact point where your previous answer stopped. Do not repeat, restart, or summarize. Complete all remaining requested sections and, if requested, the final machine-readable JSON block.',
+      onText: (part) => o.onText?.(stitched + part),
+    });
+    stitched += continuation.text; truncated = continuation.truncated; answer = { ...continuation, text: stitched, truncated };
+  }
+  if (truncated) answer = { ...answer, text: `${stitched}
+
+**Note:** The provider's output limit was reached after several continuation attempts. The analysis may still be incomplete; ask to continue for the remaining output.`, truncated: true };
+  return answer;
+}
+
 export interface Block { path: string; text: string }
 const render = (b: Block, part = '') => `=== ${b.path}${part} ===\n${b.text}`;
 
@@ -94,7 +116,7 @@ export async function askOverFiles(o: Omit<Ask, 'prompt'> & { blocks: Block[]; h
   let direct = total <= LIMITS.direct;
   if (direct) {
     const s = log.start('cmd', `send ${o.blocks.length} files · ${Math.ceil(total / 1000)}k chars in one request`);
-    try { const r = await ask(o.system, `${o.header}\n\n${packBlocks(o.blocks, Infinity)[0] ?? ''}\n\n${o.final}`, true, 'writing the explanation'); log.done(s, r.model.name); return { ...r, chunked: false }; }
+    try { const r = await askComplete({ ...o, prompt: `${o.header}\n\n${packBlocks(o.blocks, Infinity)[0] ?? ''}\n\n${o.final}`, role: 'writing the explanation' }, 'continuing the explanation'); log.done(s, r.model.name); return { ...r, chunked: false }; }
     catch (e) { if (!(e instanceof TooLarge)) { log.fail(s, msg(e)); throw e; } log.fail(s, 'too large for one request'); direct = false; }
   }
   let size = LIMITS.chunk; let notes: string[] = []; const seen: { model?: TextModel } = {};
@@ -124,7 +146,7 @@ export async function askOverFiles(o: Omit<Ask, 'prompt'> & { blocks: Block[]; h
     log.done(s); joined = cond.join('\n\n');
   }
   const s = log.start('cmd', 'write the answer from the notes');
-  const r = await ask(o.system, `${o.header}\n\nNotes from reading every part of the repository material:\n\n${joined}\n\n${o.final}`, true, 'writing the explanation');
+  const r = await askComplete({ ...o, prompt: `${o.header}\n\nNotes from reading every part of the repository material:\n\n${joined}\n\n${o.final}`, role: 'writing the explanation' }, 'continuing the explanation');
   log.done(s, r.model.name);
   return { ...r, chunked: true };
 }

@@ -64,7 +64,17 @@ export async function failure(r: Response, secret: string): Promise<ProviderErr>
   } catch { /* not JSON */ }
   if (r.status === 401 || r.status === 403) return perr('The provider rejected this key. Check that it is correct, active and allowed to use this model.', r.status);
   if (r.status === 402) return perr('Your provider account has no credit left. Add credit with the provider, then try again.', r.status);
-  if (r.status === 429) return perr('Rate limit or quota reached on your provider account. Wait a moment or check your plan and billing.', r.status);
+  if (r.status === 429) {
+    const cause = /context|prompt.{0,20}(?:too large|too long)|input.{0,20}(?:too large|too long)|token.{0,20}limit|payload.{0,20}(?:large|size)/i.test(detail)
+      ? 'The provider rejected the request because its context/input was too large. Tagged repositories, attached files, and conversation history can cause this. MonyGist is designed to read repositories in chunks; try Continue or ask a narrower question.'
+      : /rate.?limit|requests per minute|tokens per minute|rpm|tpm/i.test(detail)
+        ? 'The provider rate limit was reached. This can happen when a repository requires many analysis requests in a short time. MonyGist may try another configured key/provider; otherwise wait for the provider limit to reset.'
+        : /quota|billing|credit|limit/i.test(detail)
+          ? 'The provider account quota/credit limit appears exhausted. This is provider-side, not MonyGist file allowance. Check provider billing/usage or try another configured provider.'
+          : 'Provider rate limit or quota reached. Large tagged repositories can require more input tokens and multiple requests, but this may also be provider billing or rate limits. Check provider usage/billing or wait and retry.';
+    return perr(`${cause}${detail ? ` Provider detail: ${detail}` : ''}`, r.status);
+  }
+  if (r.status === 413) return perr(`The provider rejected an oversized request payload. This is usually due to large repository context, files, or conversation history. MonyGist should reduce/chunk the context and retry. ${detail}`.trim(), r.status);
   if (r.status >= 500) return perr('The provider is having problems right now. Try again shortly.', r.status);
   return perr(detail || `The provider returned an error (${r.status}).`, r.status);
 }

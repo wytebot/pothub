@@ -12,7 +12,6 @@ import { SiteTools } from './pages/SiteTools';
 import { Codelab } from './pages/Codelab';
 import { Deployments } from './pages/Deployments';
 import { Billing } from './pages/Billing';
-import { ForgeBuild } from './pages/ForgeBuild';
 import { VercelBackend } from './pages/VercelBackend';
 import { GithubBackend } from './pages/GithubBackend';
 import { ConnectEverything } from './pages/ConnectEverything';
@@ -32,7 +31,6 @@ const primary: Route[] = [
   { path: '/codelab', label: 'Codelab', icon: 'code', el: <div /> },
   { path: '/deployments', label: 'Deployments', icon: 'play', el: <Deployments /> },
   { path: '/billing', label: 'Premium', icon: 'star', el: <Billing /> },
-  { path: '/forge', label: 'App Builder', icon: 'download', el: <ForgeBuild /> },
   { path: '/github-backend', label: 'GitHub Environments', icon: 'code', el: <GithubBackend /> },
   { path: '/vercel-backend', label: 'Vercel Backend', icon: 'globe', el: <VercelBackend /> },
 ];

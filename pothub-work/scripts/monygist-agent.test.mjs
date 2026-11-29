@@ -53,3 +53,11 @@ test('Cloud Agent UI configures encrypted keys and monitors/cancels/retries jobs
   assert.match(cloudPanel, /rerunWorkflow/);
   assert.match(cloudPanel, /listCloudAgentRuns/);
 });
+
+test('cloud agent includes large tracked source files as bounded labelled segments', () => {
+  assert.match(worker, /MAX_FILE_SEGMENT = 48_000/);
+  assert.match(worker, /Large tracked source files are read in labelled slices/);
+  assert.ok(worker.includes('segment ${Math.floor(offset/MAX_FILE_SEGMENT)+1}'));
+  assert.match(worker, /contextNote/);
+  assert.match(worker, /remaining segments not included/);
+});

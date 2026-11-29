@@ -4,9 +4,8 @@ import { Icon } from '../ui/Icon';
 import { listRepos, loadGithubToken, whoami, type Repo } from '../repo/github';
 import { GithubTab } from '../repo/GithubTab';
 import { VercelTab } from '../repo/VercelTab';
-import { ForgeBuildRuns } from '../repo/ForgeBuildRuns';
 
-type Tab = 'github' | 'vercel' | 'forge';
+type Tab = 'github' | 'vercel';
 const TAB = 'pothub.deploy.tab'; const SEL = 'pothub.deploy.repo';
 
 /**
@@ -16,7 +15,7 @@ const TAB = 'pothub.deploy.tab'; const SEL = 'pothub.deploy.repo';
 export function Deployments() {
   const [token, setToken] = useState<string | null>(null);
   const [repos, setRepos] = useState<Repo[]>([]); const [sel, setSel] = useState(() => localStorage.getItem(SEL) || '');
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(TAB) === 'vercel' ? 'vercel' : localStorage.getItem(TAB) === 'forge' ? 'forge' : 'github'));
+  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(TAB) === 'vercel' ? 'vercel' : 'github'));
   const [error, setError] = useState('');
   const repo = repos.find((r) => r.full_name === sel) ?? repos[0] ?? null;
 
@@ -41,10 +40,9 @@ export function Deployments() {
       <nav className="rp-tabs" role="tablist" aria-label="Deployment pages">
         <button role="tab" aria-selected={tab === 'github'} className={tab === 'github' ? 'on' : ''} onClick={() => pickTab('github')}>GitHub deployment</button>
         <button role="tab" aria-selected={tab === 'vercel'} className={tab === 'vercel' ? 'on' : ''} onClick={() => pickTab('vercel')}>Vercel deployment</button>
-        <button role="tab" aria-selected={tab === 'forge'} className={tab === 'forge' ? 'on' : ''} onClick={() => pickTab('forge')}>Cloud builds</button>
       </nav>
       {token === null && <div className="rp-card"><p className="rp-muted">Loading…</p></div>}
-      {token === '' && tab !== 'forge' && (
+      {token === '' && (
         <div className="rp-card rp-connect">
           <h2>Connect GitHub</h2>
           <p className="rp-muted">Deployments read your repository and commit fixes with your GitHub connection.</p>
@@ -52,8 +50,7 @@ export function Deployments() {
           {error && <p className="rp-err" role="alert">{error}</p>}
         </div>
       )}
-      {tab==='forge' && <ForgeBuildRuns />}
-      {token && tab!=='forge' && (
+      {token && (
         <>
           <div className="rp-bar">
             <Select label="Repository" value={repo?.full_name ?? ''} options={repos.map((r) => ({ value: r.full_name, label: r.full_name }))} onChange={pickRepo} className="rp-sel" />

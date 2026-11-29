@@ -35,7 +35,6 @@ import { GeneratedCommitMenu } from '../ui/GeneratedCommitMenu';
 import { detectChatAction, type ChatAction } from '../chat/platformActions';
 import { unzipSync, strFromU8 } from 'fflate';
 import { requestSite } from '../security/api';
-import { BuildRequestDialog, type BuildDispatchResult } from '../ui/BuildRequestDialog';
 import { useDialog } from '../ui/Dialog';
 
 const OLD_KEY = 'chat.v3';
@@ -130,7 +129,6 @@ export function Home() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [repoReading, setRepoReading] = useState<RepoReadingState | null>(null);
   const [ready, setReady] = useState(false);
-  const [buildDialogPrompt, setBuildDialogPrompt] = useState('');
 
   const idRef = useRef('');
   const runningId = useRef('');
@@ -431,11 +429,6 @@ export function Home() {
   const send = async (value = idea) => {
     const prompt = value.trim(); if ((!prompt && !files.length) || active) return;
     const atts = files;
-    const buildIntent = /\b(build|compile|generate)\b.*\b(apk|aab|android app|android package)\b|\b(apk|aab)\b.*\b(build|compile|generate)\b/i.test(prompt);
-    if (buildIntent && !editing && !atts.length) {
-      if (!tags.length) { appendActionExchange(prompt, 'To build an APK/AAB, tag the GitHub repository first using **@** in the composer. Then send the build request again.'); setIdea(''); return; }
-      setBuildDialogPrompt(prompt); setIdea(''); return;
-    }
     const action=detectChatAction(prompt); if(action && !editing) { await runChatAction(prompt,action); setIdea('');setFiles([]);setFileNote('');return; }
     // Tagged repository reading is now resumable: only one bounded chunk is read per turn.
     let sendPrompt = prompt; let sendAtts = atts; let displayPrompt = prompt;
@@ -533,7 +526,7 @@ export function Home() {
 
   return (
     <>
-    {buildDialogPrompt && <BuildRequestDialog tags={tags} prompt={buildDialogPrompt} onClose={()=>setBuildDialogPrompt('')} onQueued={(result:BuildDispatchResult)=>{setBuildDialogPrompt('');appendActionExchange(buildDialogPrompt, `**Cloud build queued for ${result.repository||tags[0]?.repo}.**\n\n${result.message||'The build runs on GitHub-hosted workers while the app is closed.'}\n\n**Build preferences:** APK/AAB request, framework detection, selected native capabilities and quality checks are applied to the worker job. [Open GitHub Actions](${result.workflowUrl||''}) to follow the timeline, view logs, download artifacts or inspect a failed build. If it fails, ask MonyGist to analyze the build logs and repair the tagged repository; the repair bundle can be exported for manual upload, or Pro can automate commit/repair workflows.`);}} />}
+
     <section className={`chat-home${drag ? ' dragging' : ''}`} style={{ '--kb': `${lift}px` } as CSSProperties}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }}
