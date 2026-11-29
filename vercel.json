@@ -99,7 +99,7 @@
       "destination": "https://pothub-ca2a1.firebaseapp.com/__/auth/:path*"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|assets/).*)",
       "destination": "/index.html"
     }
   ]
