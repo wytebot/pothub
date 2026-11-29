@@ -11,3 +11,7 @@ Required V4 documentation review before implementation:
 - Transaction verification endpoint and response fields
 - Webhook signature/hash verification requirements
 - Test-mode/production environment differences
+
+## 2026-11-29 implementation status
+
+Flutterwave V4 checkout migration remains blocked in this workspace because official docs could not be retrieved (DNS/network unavailable). V4 endpoint shapes, OAuth2 token request, encrypted payload schema, and webhook signature contract must not be guessed. Current V3 billing remains in place; no V4 migration is claimed. Before migration, review official V4 docs and test payment, verify, webhook, replay/idempotency, and Premium activation in sandbox.
