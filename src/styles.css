@@ -1145,3 +1145,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .tm-node { overflow-wrap: anywhere; }
 .tm-body, .tm-detail, .tm-status, .tm-title { min-width: 0; overflow-wrap: anywhere; white-space: normal; text-overflow: clip; }
 .tm-head { flex-wrap: wrap; }
+
+/* Deployment analysis can be tucked away without stopping its running task. */
+.rp-task-resume { position: fixed; z-index: 1200; right: max(12px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; width: min(440px, calc(100vw - 24px)); padding: 12px 14px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); color: var(--text); box-shadow: 0 12px 38px rgba(0,0,0,.24); text-align: left; cursor: pointer; }
+.rp-task-icon { display: grid; place-items: center; flex: 0 0 38px; height: 38px; border-radius: 11px; background: var(--surface-2, var(--surface)); color: var(--primary, var(--text)); }
+.rp-task-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.rp-task-copy strong { font-size: 13px; font-weight: 700; }
+.rp-task-copy small { color: var(--muted); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rp-task-open { font-size: 12px; font-weight: 700; }
+@media (max-width: 560px) { .rp-task-resume { bottom: max(10px, env(safe-area-inset-bottom)); right: 10px; width: calc(100vw - 20px); } }
+
+[hidden] { display: none !important; }
+
+/* Capacitor Android: app-like fullscreen viewport, native safe-area handling, and no browser-style overscroll. */
+html.capacitor-native, body.capacitor-native, body.capacitor-native #root { width:100%; height:100%; min-height:100%; overflow:hidden; overscroll-behavior:none; background:var(--bg,#0d0d0d); }
+body.capacitor-native { margin:0; -webkit-text-size-adjust:100%; touch-action:pan-x pan-y; }
+body.capacitor-native #root { height:var(--native-viewport-height,100dvh); min-height:0; }
+body.capacitor-native .main, body.capacitor-native .route, body.capacitor-native .chat-home { min-height:0; height:100%; max-height:100%; }
+body.capacitor-native button, body.capacitor-native .icon-button, body.capacitor-native .btn { -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+body.capacitor-native input, body.capacitor-native textarea, body.capacitor-native select { font-size:16px; }
+body.capacitor-native * { scrollbar-width:thin; }
