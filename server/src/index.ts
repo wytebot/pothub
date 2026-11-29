@@ -15,8 +15,8 @@ const env = process.env; const PORT = Number(env.PORT ?? 8787); const ORIGIN = (
 const ORIGINS = new Set([ORIGIN, 'https://localhost', 'capacitor://localhost', ...String(env.EXTRA_ORIGINS ?? '').split(',').map((x) => x.trim().replace(/\/$/, '')).filter(Boolean)].filter(Boolean));
 const raw = (req: IncomingMessage, max = 12_000) => new Promise<Buffer>((resolve, reject) => { const chunks: Buffer[] = []; let size = 0; req.on('data', (chunk: Buffer) => { size += chunk.length; if (size > max) { reject(new Error('Request too large')); req.destroy(); } else chunks.push(chunk); }); req.on('end', () => resolve(Buffer.concat(chunks))); req.on('error', reject); });
 const githubStateSecret = () => env.GITHUB_CLIENT_SECRET || '';
-const makeGithubState = (uid: string) => { const payload = Buffer.from(JSON.stringify({ uid, exp: Date.now() + 10 * 60_000, nonce: randomUUID() })).toString('base64url'); const sig = createHmac('sha256', githubStateSecret()).update(payload).digest('base64url'); return `${payload}.${sig}`; };
-const verifyGithubState = (state: string) => { try { const [payload, sig] = state.split('.'); if (!payload || !sig || !githubStateSecret()) return null; const expected = createHmac('sha256', githubStateSecret()).update(payload).digest(); const actual = Buffer.from(sig, 'base64url'); if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null; const data = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { uid: string; exp: number; nonce: string }; return data.uid && data.exp > Date.now() ? data : null; } catch { return null; } };
+const makeGithubState = (uid: string, native = false) => { const payload = Buffer.from(JSON.stringify({ uid, native, exp: Date.now() + 10 * 60_000, nonce: randomUUID() })).toString('base64url'); const sig = createHmac('sha256', githubStateSecret()).update(payload).digest('base64url'); return `${payload}.${sig}`; };
+const verifyGithubState = (state: string) => { try { const [payload, sig] = state.split('.'); if (!payload || !sig || !githubStateSecret()) return null; const expected = createHmac('sha256', githubStateSecret()).update(payload).digest(); const actual = Buffer.from(sig, 'base64url'); if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null; const data = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { uid: string; native?: boolean; exp: number; nonce: string }; return data.uid && data.exp > Date.now() ? data : null; } catch { return null; } };
 const burst = new Map<string, number[]>();
 function limit(key: string, max: number) { const now = Date.now(); const times = (burst.get(key) ?? []).filter(t => now - t < 60_000); times.push(now); burst.set(key, times); return times.length > max; }
 async function rateLimited(key: string, max: number) { try { if (await distributedLimit(key, max)) return true; } catch { /* process-local fallback if Firestore isn't configured */ } return limit(key, max); }
@@ -37,7 +37,7 @@ createServer(async (req, res) => {
       // Narrow optional environment values before passing them to URLSearchParams.
       if (!clientId || !callback) return send(503, { error: 'GitHub OAuth client ID and callback URL are required.' });
       if (!/^https:\/\//i.test(String(callback))) return send(503, { error: 'GITHUB_CALLBACK_URL must be the full https URL of /api/github/oauth/callback on the Pothub server.' });
-      const state = makeGithubState(who.uid);
+      const state = makeGithubState(who.uid, url.searchParams.get('native') === '1');
       const authUrl = new URL('https://github.com/login/oauth/authorize'); authUrl.searchParams.set('client_id', clientId); authUrl.searchParams.set('redirect_uri', callback); authUrl.searchParams.set('scope', 'repo'); authUrl.searchParams.set('state', state);
       return send(200, { authUrl: authUrl.toString() });
     }
@@ -45,8 +45,16 @@ createServer(async (req, res) => {
       const code = url.searchParams.get('code'); const state = url.searchParams.get('state'); const oauthError = url.searchParams.get('error');
       if (!ORIGIN) return send(503, { error: 'APP_ORIGIN is not configured.' });
       const redirect = new URL(ORIGIN + '/');
+      const pending = state ? verifyGithubState(state) : null;
+      if (pending?.native) {
+        const appCallback = new URL('app.pothubself.vercel://oauth/github');
+        if (oauthError) appCallback.searchParams.set('error', url.searchParams.get('error_description') || oauthError);
+        else if (!code || !state || !pending) appCallback.searchParams.set('error', 'GitHub authorization expired or invalid. Reconnect and retry.');
+        else { appCallback.searchParams.set('code', code); appCallback.searchParams.set('state', state); }
+        res.writeHead(302, { Location: appCallback.toString(), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); return res.end();
+      }
       if (oauthError) { redirect.searchParams.set('github_error', url.searchParams.get('error_description') || oauthError); redirect.hash = '/codelab'; res.writeHead(302, { Location: redirect.toString(), 'Cache-Control': 'no-store' }); return res.end(); }
-      if (!code || !state || !verifyGithubState(state)) return send(400, { error: 'GitHub authorization expired or invalid. Return to Codelab and connect again.' });
+      if (!code || !state || !pending) return send(400, { error: 'GitHub authorization expired or invalid. Return to Codelab and connect again.' });
       redirect.searchParams.set('github_code', code); redirect.searchParams.set('github_state', state); redirect.hash = '/codelab';
       res.writeHead(302, { Location: redirect.toString(), 'Cache-Control': 'no-store' }); return res.end();
     }
