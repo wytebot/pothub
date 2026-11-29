@@ -190,8 +190,8 @@ export async function readyFiles(files: Attachment[], opts: { step?: (s: string)
   for (const a of files) {
     opts.step?.(`Reading ${a.name}…`);
     try {
-      if (['image', 'video', 'audio'].includes(a.kind)) { notes.push(`${a.name} is ${a.kind} media: the selected model reads it natively, but this text-only path cannot open it. Choose a model that accepts ${a.kind} files (for example Gemini) to analyse it.`); continue; }
-      if (a.kind === 'pdf') { const t = await pdfText(a.blob); if (t) out.push(asText(a, t.text)); else notes.push(`${a.name} has no readable PDF text layer (scanned/locked PDFs are unsupported).`); continue; }
+      if (['image', 'video', 'audio'].includes(a.kind)) { out.push(a); continue; }
+      if (a.kind === 'pdf') { const t = await pdfText(a.blob); if (t) out.push(asText(a, t.text)); else { out.push(a); notes.push(`${a.name} has no readable text layer; it will be sent to a provider with native PDF/vision support when available.`); } continue; }
       const r = await readText(a); out.push(asText(a, r.text)); notes.push(...r.notes);
     } catch (e) { out.push(asText(a, `[${a.name} could not be read: ${e instanceof Error ? e.message : 'unknown problem'}]`)); notes.push(`I could not read ${a.name}.`); }
   }
