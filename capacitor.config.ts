@@ -6,6 +6,8 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#0d0d0d',
   android: { allowMixedContent: false },
+  // Use edge-to-edge content without a browser toolbar; system status/navigation bars remain native.
+  // StatusBar overlay is disabled in platform initialization to reserve its inset safely.
   plugins: {
     // Native Google account picker (no redirect, no browser). The idToken is handed to the Firebase JS SDK,
     // so the web layer and the native layer share one signed-in user.

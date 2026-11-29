@@ -12,8 +12,8 @@ const callbackUrl = (req) => {
 };
 const safeError = (e) => { const message = e instanceof Error ? e.message : String(e || 'unknown error'); return message.replace(/(?:ghp_|github_pat_|Bearer\s+)[A-Za-z0-9_\-]+/gi, '[redacted]').slice(0, 180); };
 
-function makeState() {
-  const payload = Buffer.from(JSON.stringify({ exp: Date.now() + 30 * 60_000, nonce: randomUUID() })).toString('base64url');
+function makeState(native = false) {
+  const payload = Buffer.from(JSON.stringify({ native, exp: Date.now() + 30 * 60_000, nonce: randomUUID() })).toString('base64url');
   return `${payload}.${createHmac('sha256', secret()).update(payload).digest('base64url')}`;
 }
 function readState(state) {
@@ -39,17 +39,24 @@ export default async function handler(req, res) {
       if (callback.protocol !== 'https:' || callback.pathname.replace(/\/$/, '') !== '/api/github/oauth/callback') return reply(req, res, 503, { error: 'GitHub callback must be HTTPS and end in /api/github/oauth/callback.' });
       const u = new URL('https://github.com/login/oauth/authorize');
       u.searchParams.set('client_id', process.env.GITHUB_CLIENT_ID); u.searchParams.set('redirect_uri', cb);
-      u.searchParams.set('scope', 'repo'); u.searchParams.set('state', makeState());
+      u.searchParams.set('scope', 'repo'); u.searchParams.set('state', makeState(req.query?.native === '1')); 
       u.searchParams.set('prompt', 'select_account'); // always show GitHub's own account picker / login, even right after a disconnect
       return reply(req, res, 200, { authUrl: u.toString() });
     }
     if (action === 'callback' && req.method === 'GET') {
       const q = new URL(req.url || '/', 'http://x').searchParams;
       const back = new URL('/', new URL(callbackUrl(req)).origin); back.hash = '/codelab';
-      const err = q.get('error');
+      const err = q.get('error'); const state = q.get('state'); const pending = state ? readState(state) : null;
+      if (pending?.native) {
+        const appCallback = new URL('app.pothubself.vercel://oauth/github');
+        if (err) appCallback.searchParams.set('error', q.get('error_description') || err);
+        else if (!q.get('code') || !pending) appCallback.searchParams.set('error', 'GitHub authorization expired or invalid. Reconnect and retry.');
+        else { appCallback.searchParams.set('code', q.get('code')); appCallback.searchParams.set('state', state); }
+        res.statusCode = 302; res.setHeader('Location', appCallback.toString()); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer'); return res.end();
+      }
       if (err) back.searchParams.set('github_error', q.get('error_description') || err);
-      else if (!q.get('code') || !readState(q.get('state'))) back.searchParams.set('github_error', 'GitHub authorization expired or was invalid. Tap Connect GitHub to try again.');
-      else { back.searchParams.set('github_code', q.get('code')); back.searchParams.set('github_state', q.get('state')); }
+      else if (!q.get('code') || !pending) back.searchParams.set('github_error', 'GitHub authorization expired or was invalid. Tap Connect GitHub to try again.');
+      else { back.searchParams.set('github_code', q.get('code')); back.searchParams.set('github_state', state); }
       res.statusCode = 302; res.setHeader('Location', back.toString()); res.setHeader('Cache-Control', 'no-store'); return res.end();
     }
     if (action === 'exchange' && req.method === 'POST') {
