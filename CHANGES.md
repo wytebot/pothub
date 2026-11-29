@@ -1,3 +1,12 @@
+## 0.16.25 — resumable repository context and quota-safe analysis
+- Tagged repository chat reads only a bounded first chunk, warns when the repository cannot fit in one request, and asks the user to Continue.
+- Repository manifests, file cursors, chunk number, prior findings and completion status persist per chat in IndexedDB. Continue resumes after the last inspected content, including large files split across turns.
+- Assistant findings steer the unread file order using its recommended paths; the next chunk shows candidates and progress.
+- The final chunk consolidates previous findings and new evidence. A Continue button appears on the latest answer while reading remains incomplete.
+- Failed model requests roll the cursor back so a Continue retries the same material instead of skipping it.
+- Imported deployment-log chat analysis now uses the same resumable repo reader.
+- Dedicated deployment Analyze/Fix workflow uses smaller 14k-character chunks, sequential reading/condensing, and less parallel pressure to reduce provider rate-limit spikes.
+
 ## 0.16.8 — Deployment freshness and monochrome app icon
 
 - Build ID now includes a per-build stamp so redeploying the same commit still invalidates the deployment version check.
