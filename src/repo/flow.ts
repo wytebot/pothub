@@ -2,7 +2,7 @@
 import { askAgent, askOverFiles, TooLarge, type Block } from './agent';
 import { commitFiles, getTree, readFile, readBlobText, type FileChange, type TreeItem } from './github';
 import { importsOf, IGNORED, CONFIG_FILES } from './imports';
-import { applyBlocks, checkChange, miniDiff, parseAffected, parseBlocks, parseFiles, stripAffected, type Affected } from './patch';
+import { applyBlocks, checkChange, miniDiff, parseAffected, affectedFromSection, parseBlocks, parseFiles, stripAffected, type Affected } from './patch';
 import { resolvePaths } from './buildLog';
 import { auditSource } from '../codelab/audit';
 import { mapLimit } from '../agent/chunking';
@@ -71,7 +71,15 @@ export async function analyze(token: string, f: Failure, o: { signal: AbortSigna
   // Files the error names, the config files, and what the named files import (one level).
   const named = resolvePaths(f.named, [...paths]);
   const config = CONFIG_FILES.filter((c) => paths.has(c));
-  const want = new Set<string>([...named, ...config]);
+  // A failing test file comes with the source file it tests, and the other way round.
+  const pairs = new Set<string>();
+  for (const p of named) {
+    const src = p.replace(/\.(?:test|spec)(\.[cm]?[jt]sx?)$/, '$1');
+    if (src !== p) { if (paths.has(src)) pairs.add(src); continue; }
+    const m = p.match(/^(.*)(\.[cm]?[jt]sx?)$/); if (!m) continue;
+    for (const k of ['test', 'spec']) { const t = `${m[1]}.${k}${m[2]}`; if (paths.has(t)) pairs.add(t); }
+  }
+  const want = new Set<string>([...named, ...config, ...pairs]);
   const s2 = log.start('cmd', `git show ${named.length ? named.join(' ') : 'config files'}`);
   const files: Record<string, string> = {};
   const load = async (list: string[]) => {
@@ -98,7 +106,7 @@ export async function analyze(token: string, f: Failure, o: { signal: AbortSigna
     mapTask: 'List which of these files (and which lines) relate to the error, what they import or export that matters, and anything in them that could cause it. Keep exact names and paths.',
     final: 'Now write the analysis in the required structure, ending with the json block.',
   });
-  return { text: r.text, note: stripAffected(r.text), affected: parseAffected(r.text), files, tree, chunked: r.chunked };
+  return { text: r.text, note: stripAffected(r.text), affected: (() => { const j = parseAffected(r.text); return j.length ? j : affectedFromSection(r.text, paths); })(), files, tree, chunked: r.chunked };
 }
 
 /** A question about the same failure, answered from the analysis (no files are re-sent). */

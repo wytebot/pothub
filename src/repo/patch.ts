@@ -53,24 +53,52 @@ export function applyBlocks(original: string, blocks: EditBlock[]): { ok: true; 
 export interface Affected { path: string; action: 'edit' | 'create' | 'delete'; reason: string }
 export function parseAffected(text: string): Affected[] {
   const blocks = [...text.matchAll(/```json\s*([\s\S]*?)```/gi)].map((m) => m[1]);
+  const normalize = (list: unknown): Affected[] => {
+    if (!Array.isArray(list)) return [];
+    const out: Affected[] = [];
+    for (const x of list) {
+      const o = x as { path?: unknown; action?: unknown; reason?: unknown };
+      if (typeof o?.path !== 'string' || !o.path.trim()) continue;
+      const action = o.action === 'create' || o.action === 'delete' ? o.action : 'edit';
+      out.push({ path: o.path.trim().replace(/^\.\//, ''), action, reason: typeof o.reason === 'string' ? o.reason.slice(0, 240) : '' });
+    }
+    return out.slice(0, 12);
+  };
   for (const raw of blocks.reverse()) {
     try {
       const j = JSON.parse(raw) as unknown;
       const list = Array.isArray(j) ? j : (j as { files?: unknown }).files;
-      if (!Array.isArray(list)) continue;
-      const out: Affected[] = [];
-      for (const x of list) {
-        const o = x as { path?: unknown; action?: unknown; reason?: unknown };
-        if (typeof o?.path !== 'string' || !o.path.trim()) continue;
-        const action = o.action === 'create' || o.action === 'delete' ? o.action : 'edit';
-        out.push({ path: o.path.trim().replace(/^\.?\//, ''), action, reason: typeof o.reason === 'string' ? o.reason.slice(0, 240) : '' });
-      }
-      if (out.length) return out.slice(0, 12);
-    } catch { /* try the next block */ }
+      const out = normalize(list); if (out.length) return out;
+    } catch { /* use tolerant recovery below for truncated JSON */ }
+  }
+  // Recover complete objects from a JSON fence cut off by a provider's output limit.
+  const partial = [...text.matchAll(/```json\s*([\s\S]*?)(?:```|$)/gi)].map(m => m[1]);
+  for (const body of partial.reverse()) {
+    const objects = [...body.matchAll(/\{[^{}]*\}/g)].map(m => { try { return JSON.parse(m[0]); } catch { return null; } }).filter(Boolean);
+    const out = normalize(objects); if (out.length) return out;
   }
   return [];
 }
 /** The analysis without its trailing machine-readable block. */
+/**
+ * Fallback for when the model's json block is missing or cut off: take the paths that stand alone on a line (as a heading, bullet or bold line)
+ * under "## Affected files", and keep only those that really exist in the repository tree. No extra AI request is needed.
+ */
+export function affectedFromSection(text: string, known: Set<string>): Affected[] {
+  const m = text.match(/(?:^|\n)#{2,4}\s*Affected files\s*\n([\s\S]*?)(?=\n##\s|\n```json|$)/i);
+  if (!m) return [];
+  const lines = m[1].split('\n'); const out: Affected[] = []; const seen = new Set<string>();
+  lines.forEach((line, i) => {
+    const hit = line.match(/^\s*(?:#{1,6}\s*|[-*]\s+|\d+[.)]\s+)?\**`([^`\s]+)`\**\s*:?\s*$/);
+    const path = hit?.[1]?.replace(/^\.\//, ''); if (!path || !known.has(path) || seen.has(path)) return;
+    seen.add(path);
+    const next = lines.slice(i + 1, i + 8).join(' ');
+    const reason = (next.match(/What is wrong:?\**\s*(.+?)(?:\s*[-*]\s*\**What it must|\s+(?:Related|Other|Unchanged) files|$)/i)?.[1] ?? '').replace(/[*`]/g, '').trim().slice(0, 240);
+    out.push({ path, action: 'edit', reason });
+  });
+  return out.slice(0, 12);
+}
+
 export const stripAffected = (text: string): string => text.replace(/\n*```json\s*[\s\S]*?```\s*$/i, '').trim();
 
 const PLACEHOLDER = /(?:\/\/|\/\*|#|<!--)\s*(?:\.{3}|…)\s*(?:rest|remaining|existing|unchanged|same|other)|\b(?:rest of (?:the )?(?:file|code|component|function)|existing code|unchanged code|code (?:here|omitted))\b|^\s*(?:\.{3}|…)\s*$/im;

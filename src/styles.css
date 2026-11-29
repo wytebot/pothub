@@ -1165,3 +1165,8 @@ body.capacitor-native .main, body.capacitor-native .route, body.capacitor-native
 body.capacitor-native button, body.capacitor-native .icon-button, body.capacitor-native .btn { -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
 body.capacitor-native input, body.capacitor-native textarea, body.capacitor-native select { font-size:16px; }
 body.capacitor-native * { scrollbar-width:thin; }
+
+/* 0.16.30: the repair panel must fit the visible screen so its footer (Fix button) is never pushed off-screen on phones */
+.rp-scrim { height: 100dvh; max-height: 100dvh; }
+.rp-modal, .rp-modal.big { max-height: 100dvh; min-height: 0; }
+.rp-mbody { min-height: 0; }
