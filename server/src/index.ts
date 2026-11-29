@@ -6,7 +6,7 @@ import { ddgSearch, parseFresh } from './search';
 import { crawlSites } from './crawl';
 import { publishCrawl, searchPublisherIndex, removePublisher } from './publisherIndex';
 import { cancelJob, jobView, startJob, validate } from './jobs';
-import { billingConfig, billingStatus, handleWebhook, startCheckout, verifyCheckout } from './billing';
+import { billingConfig, billingStatus, handleWebhook, startCheckout, verifyCheckout, createPremiumRecoveryCode, claimPremiumRecoveryCode } from './billing';
 import { fileQuotaStatus, consumeFileQuota } from './fileQuota';
 import { consumeAnalysisQuota } from './analysisQuota';
 import { registerPushToken, removePushToken } from './push';
@@ -95,7 +95,17 @@ createServer(async (req, res) => {
     if (url.pathname === '/api/billing/checkout' && req.method === 'POST') {
       const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in again to purchase Premium.' });
       if (await rateLimited(`billing-checkout:${who.uid}`, 4)) return send(429, { error: 'Too many checkout attempts. Wait a minute and retry.' });
-      try { const body = JSON.parse((await raw(req, 2_000)).toString('utf8') || '{}') as { plan?: unknown }; return send(200, await startCheckout(who, body.plan)); } catch (e) { return send(400, { error: e instanceof Error ? e.message : 'Checkout could not be started.' }); }
+      try { const body = JSON.parse((await raw(req, 2_000)).toString('utf8') || '{}') as { unit?: unknown; count?: unknown }; return send(200, await startCheckout(who, body)); } catch (e) { return send(400, { error: e instanceof Error ? e.message : 'Checkout could not be started.' }); }
+    }
+    if (url.pathname === '/api/billing/recovery/create' && req.method === 'POST') {
+      const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in to generate a Premium transfer code.' });
+      if (await rateLimited(`billing-recovery-create:${who.uid}`, 3)) return send(429, { error: 'Wait before generating another transfer code.' });
+      try { return send(200, await createPremiumRecoveryCode(who)); } catch (e) { return send(400, { error: e instanceof Error ? e.message : 'Could not create transfer code.' }); }
+    }
+    if (url.pathname === '/api/billing/recovery/claim' && req.method === 'POST') {
+      const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in to claim Premium.' });
+      if (await rateLimited(`billing-recovery-claim:${who.uid}`, 5)) return send(429, { error: 'Too many transfer attempts. Wait and retry.' });
+      try { const body=JSON.parse((await raw(req, 2_000)).toString('utf8')||'{}') as {code?:unknown}; return send(200, await claimPremiumRecoveryCode(who,body.code)); } catch (e) { return send(400, { error: e instanceof Error ? e.message : 'Transfer code could not be claimed.' }); }
     }
     if (url.pathname === '/api/billing/verify' && req.method === 'POST') {
       const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in again to verify payment.' });
