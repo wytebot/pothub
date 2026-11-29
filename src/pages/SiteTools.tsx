@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request, requestSite } from '../security/api';
+import { useDraftAutosave } from '../hooks/useDraftAutosave';
 import { auth } from '../firebase';
 import { Icon } from '../ui/Icon';
 import { analyze, backlinkSnippet, safeLabel, type Page, type Site } from './siteDiagnosis';
@@ -28,8 +29,8 @@ const message = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
 /** Configured websites: add a site, verify ownership, allow crawling, then diagnose it, all from one card. */
 export function SiteTools() {
   const [sites, setSites] = useState<Site[]>(loadSites);
-  const [url, setUrl] = useState('');
-  const [label, setLabel] = useState('');
+  const [siteDraft, setSiteDraft, clearSiteDraft] = useDraftAutosave('monygist.draft.add-site.v1', { url: '', label: '' });
+  const { url, label } = siteDraft; const setUrl = (url: string) => setSiteDraft(d => ({ ...d, url })); const setLabel = (label: string) => setSiteDraft(d => ({ ...d, label }));
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState('');
   const [tags, setTags] = useState<Record<string, string>>({});
@@ -80,7 +81,7 @@ export function SiteTools() {
     try { const parsed = new URL(url); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Enter a valid HTTP or HTTPS website address.'); clean = parsed.toString(); }
     catch (e) { setError(message(e, 'Enter a valid website address.')); return; }
     const next: Site = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, url: clean, label: safeLabel(label || new URL(clean).hostname) };
-    setSites(s => [...s, next]); setOpenId(next.id); setUrl(''); setLabel(''); setError('');
+    setSites(s => [...s, next]); setOpenId(next.id); clearSiteDraft(); setError('');
   }
   function removeSite(site: Site) {
     setSites(s => s.filter(x => x.id !== site.id)); setReports(r => { const n = { ...r }; delete n[site.id]; return n; });
