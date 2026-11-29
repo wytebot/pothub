@@ -21,7 +21,7 @@ const PILL: Record<Phase, string> = { analyzing: 'Analysing', ready: 'Analysis r
  * shows the agents and terminal actions, then explains the whole bug. The Fix button then locates the affected files, writes the corrected code,
  * commits it, and reports success, with the same timeline running.
  */
-export function AnalyzePanel({ failure, token, onClose, onCommitted }: { failure: Failure; token: string; onClose: () => void; onCommitted?: () => void }) {
+export function AnalyzePanel({ failure, token, collapsed, onCollapse, onCommitted }: { failure: Failure; token: string; collapsed: boolean; onCollapse: () => void; onCommitted?: () => void }) {
   const dialog=useDialog();
   const log = useRef(new RunLog()).current;
   const ctl = useRef<AbortController | null>(null);
@@ -52,7 +52,7 @@ export function AnalyzePanel({ failure, token, onClose, onCommitted }: { failure
       else { const m = e instanceof Error ? e.message : 'The analysis failed.'; log.say('err', m); setError(m); setPhase('error'); }
     } finally { ctl.current = null; }
   };
-  useEffect(() => { void start(); return () => ctl.current?.abort(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { void start(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   // The view follows the explanation as it is written, until the person scrolls up to read.
   useEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length, live, phase]);
   const onScroll = () => { const el = body.current; if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90; };
@@ -108,7 +108,7 @@ export function AnalyzePanel({ failure, token, onClose, onCommitted }: { failure
 
   const sendAnalysisToChat = () => {
     if(!analysis)return;
-    try{localStorage.setItem('monygist.chat.failure-draft',JSON.stringify({repo:failure.repo,branch:failure.branch,title:failure.title,error:failure.error,log:failure.log,analysis:analysis.text}));location.hash='#/';onClose();}catch{setError('Could not transfer the analysis to chat. Please copy the analysis text manually.');}
+    try{localStorage.setItem('monygist.chat.failure-draft',JSON.stringify({repo:failure.repo,branch:failure.branch,title:failure.title,error:failure.error,log:failure.log,analysis:analysis.text}));location.hash='#/';onCollapse();}catch{setError('Could not transfer the analysis to chat. Please copy the analysis text manually.');}
   };
   const command = (t: string): boolean => {
     const [cmd] = t.trim().split(/\s+/);
@@ -133,16 +133,22 @@ export function AnalyzePanel({ failure, token, onClose, onCommitted }: { failure
     finally { setBusy(false); ctl.current = null; }
   };
   const running = phase === 'analyzing' || phase === 'fixing' || busy;
+  const stopTask = async () => { if (!ctl.current || !running) return; if (!await dialog.confirm('Stop the current analysis, fix, or agent response? This will end the active operation.', { title: 'Stop task' })) return; ctl.current.abort(); };
   const canFix = phase === 'ready' && !!analysis && analysis.affected.length > 0;
   const stat = (path: string) => { const d = prepared?.diffs[path] ?? []; return `+${d.filter((l) => l.startsWith('+ ')).length} −${d.filter((l) => l.startsWith('- ')).length}`; };
 
+  if (collapsed) return <button type="button" className="rp-task-resume" onClick={onCollapse} aria-label="Reopen processing task">
+    <span className="rp-task-icon"><Icon name={running ? 'refresh' : phase === 'fixed' ? 'check' : 'file'} size={19}/></span>
+    <span className="rp-task-copy"><strong>{running ? 'Processing deployment issue…' : phase === 'fixed' ? 'Fix process completed' : phase === 'error' ? 'Task stopped or failed' : 'Analysis ready'}</strong><small>{failure.kind === 'vercel' ? 'Vercel' : 'GitHub'} · {failure.repo} · {PILL[phase]}{live ? ` · ${live.slice(0,90)}` : ''}</small></span>
+    <span className="rp-task-open">Open</span>
+  </button>;
   return (
     <div className="scrim rp-scrim" role="dialog" aria-modal="true" aria-label="Analyze failed build">
       <div className="rp-modal big">
         <header className="rp-mhead">
           <div><strong>Analyze</strong><small>{failure.title} · {failure.repo} · {failure.branch}</small></div>
           <span className={`rp-pill ${phase === 'fixed' ? 'ok' : phase === 'error' ? 'bad' : running ? 'run' : 'idle'}`}>{PILL[phase]}</span>
-          <button className="rp-ib" aria-label="Close" onClick={() => { ctl.current?.abort(); onClose(); }}><Icon name="close" size={18} /></button>
+          <button className="rp-ib" aria-label="Close" onClick={onCollapse}><Icon name="close" size={18} /></button>
         </header>
         <div className="rp-mbody" ref={body} onScroll={onScroll}>
           <Timeline log={log} title={phase === 'fixing' || phase === 'fixed' ? 'Fix timeline' : 'Analysis timeline'} />
@@ -171,9 +177,8 @@ export function AnalyzePanel({ failure, token, onClose, onCommitted }: { failure
         <footer className="rp-mfoot">
           {analysis && <button className="btn" onClick={sendAnalysisToChat}>Continue in chat</button>}
           {canFix && <button className="btn primary rp-fix" onClick={() => void fix()}>Fix {analysis!.affected.length} file{analysis!.affected.length === 1 ? '' : 's'}</button>}
-          {phase === 'fixing' && <button className="btn" onClick={() => ctl.current?.abort()}>Stop</button>}
+          {running && <button className="btn" onClick={() => void stopTask()}>Stop task</button>}
           {phase === 'error' && <button className="btn primary" onClick={() => void start()}>Try again</button>}
-          {phase === 'analyzing' && <button className="btn" onClick={() => ctl.current?.abort()}>Stop</button>}
           {phase === 'ready' && analysis && analysis.affected.length === 0 && <span className="rp-hint">No repository file needs to change.</span>}
           <div className="rp-ask">
             <input value={ask} disabled={!analysis || running} onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder={analysis ? 'Ask about this failure, or type /help' : 'Reading the repository and the logs…'} aria-label="Ask about this failure" />

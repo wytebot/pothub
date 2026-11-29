@@ -8,8 +8,8 @@ import type { Tag } from './tags';
 
 const STOP = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'what', 'why', 'how', 'can', 'you', 'please', 'fix', 'repo', 'repository', 'file', 'files', 'code', 'make', 'add', 'update', 'change', 'from', 'into', 'about', 'have', 'does', 'not', 'are', 'was', 'its', 'any', 'all', 'our', 'your', 'my', 'me', 'it', 'is', 'in', 'on', 'of', 'to', 'a', 'an']);
 const READ_LIMIT = 8 * 1024 * 1024; // one file larger than this is listed, not read
-const PART_CHARS = 18_000_000; // each attachment stays below the 25 MB per-file attachment limit
-const READ_PARALLEL = 16;
+const PART_CHARS = 900_000; // smaller repo parts allow progressive provider ingestion and reduce first-token latency
+const READ_PARALLEL = 8; // avoid saturating mobile/network and GitHub rate limits while collecting repo context
 
 export interface Scored { path: string; score: number }
 /** Ranks repository files by how much the question points at them (named paths first, then words that appear in the path). */

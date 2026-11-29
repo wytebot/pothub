@@ -32,8 +32,28 @@ const android: Platform = {
   init() {
     void (async () => {
       const [{ App }, { StatusBar, Style }] = await Promise.all([import('@capacitor/app'), import('@capacitor/status-bar')]);
+      // Keep the Android system status/navigation areas monochrome and consistent with the app.
       await StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
       await StatusBar.setBackgroundColor({ color: '#0d0d0d' }).catch(() => {});
+      await StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
+      document.documentElement.classList.add('capacitor-native');
+      document.body.classList.add('capacitor-native');
+      document.documentElement.style.setProperty('--native-viewport-height', `${window.innerHeight}px`);
+      const updateViewport = () => document.documentElement.style.setProperty('--native-viewport-height', `${window.visualViewport?.height || window.innerHeight}px`);
+      window.visualViewport?.addEventListener('resize', updateViewport);
+      window.addEventListener('resize', updateViewport);
+      window.addEventListener('orientationchange', () => window.setTimeout(updateViewport, 250));
+      await App.addListener('appUrlOpen', async ({ url }) => {
+        if (!url.startsWith('app.pothubself.vercel://oauth/github')) return;
+        try { await (await import('@capacitor/browser')).Browser.close(); } catch { /* auth tab may already be closed */ }
+        if ((location.hash.slice(1) || '') !== '/codelab') location.hash = '#/codelab';
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent('monygist:github-oauth-callback', { detail: { url } })), 450);
+      });
+      const launch = await App.getLaunchUrl().catch(() => undefined);
+      if (launch?.url?.startsWith('app.pothubself.vercel://oauth/github')) {
+        location.hash = '#/codelab';
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent('monygist:github-oauth-callback', { detail: { url: launch.url } })), 900);
+      }
       await App.addListener('backButton', ({ canGoBack }) => { const hashPath = location.hash.slice(1) || '/'; if (hashPath !== '/') { if (canGoBack) history.back(); else location.hash = '#/'; } else if (canGoBack) history.back(); else void App.exitApp(); });
     })();
   },

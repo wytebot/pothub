@@ -22,6 +22,7 @@ export function VercelTab({ ghToken, repo }: { ghToken: string; repo: Repo | nul
   const [dep, setDep] = useState<VcDeployment | null>(null);
   const [lines, setLines] = useState<LogLine[]>([]);
   const [analyze, setAnalyze] = useState(false);
+  const [analyzeCollapsed, setAnalyzeCollapsed] = useState(false);
   const project = projects.find((p) => p.id === pid) ?? null;
   const alive = useRef(true); useEffect(() => () => { alive.current = false; }, []);
 
@@ -110,8 +111,8 @@ export function VercelTab({ ghToken, repo }: { ghToken: string; repo: Repo | nul
         <div className="rp-chead"><h2>Build logs</h2><div className="rp-actions"><button className="rp-ib" type="button" disabled={!logText.length} title="Copy full Vercel build log" aria-label="Copy Vercel build log" onClick={() => { void navigator.clipboard.writeText(logText.join("\n")).then(() => setCopyNote("Vercel log copied")).catch(() => setCopyNote("Could not copy log; clipboard permission denied")); }}><Icon name="copy" size={17}/></button>{err && <span className="rp-pill bad">failed</span>}</div></div>{copyNote && <p className="rp-sub" role="status">{copyNote}</p>}
         {logText.length ? <LogView lines={logText} /> : <p className="rp-muted">{busy ? 'Loading…' : dep ? 'No log lines yet.' : '—'}</p>}
       </section>
-      {failure && <button className="btn primary rp-analyze" onClick={() => setAnalyze(true)}>Analyze</button>}
-      {analyze && failure && <AnalyzePanel failure={failure} token={ghToken} onClose={() => setAnalyze(false)} onCommitted={() => setTimeout(() => void refresh(), 20_000)} />}
+      {failure && <button className="btn primary rp-analyze" onClick={() => { setAnalyzeCollapsed(false); setAnalyze(true); }}>Analyze</button>}
+      {analyze && failure && <AnalyzePanel failure={failure} token={ghToken} collapsed={analyzeCollapsed} onCollapse={() => setAnalyzeCollapsed((v) => !v)} onCommitted={() => setTimeout(() => void refresh(), 20_000)} />}
     </div>
   );
 }
