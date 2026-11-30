@@ -172,17 +172,17 @@ export async function ensureMonyGistAgent(token: string, full: string, branch?: 
 }
 
 /** Install a bounded command workflow on the default branch and dispatch commands to a selected branch. */
-export async function dispatchCodelabCommand(token:string,full:string,branch:string,command:string):Promise<{queued:true;workflowUrl:string;branch:string;dispatchedAt:number}> {
+export async function dispatchCodelabCommand(token:string,full:string,branch:string,command:string,enginePreset:'minimal'|'termux'|'android'|'flutter'|'full'='minimal'):Promise<{queued:true;workflowUrl:string;branch:string;dispatchedAt:number}> {
   if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(full))throw new Error('Invalid repository name.');
   if(!/^[A-Za-z0-9_./-]{1,120}$/.test(branch)||branch.includes('..'))throw new Error('Invalid branch name.');
-  const clean=command.trim();if(!clean||clean.length>4000)throw new Error('Remote command must be between 1 and 4,000 characters.');
+  const clean=command.trim();if(!clean||clean.length>4000)throw new Error('Remote command must be between 1 and 4,000 characters.');if(!['minimal','termux','android','flutter','full'].includes(enginePreset))throw new Error('Select a supported remote engine preset.')
   const repo=await github<Repo>(token,`/repos/${full}`);const defaultBranch=repo.default_branch;
   const workflowPath='.github/workflows/monygist-codelab-command.yml';
   let existing:{sha:string;text:string}|null=null;
   try{const f=await github<{sha:string;content:string;encoding:string}>(token,`/repos/${full}/contents/${encPath(workflowPath)}?ref=${enc(defaultBranch)}`);existing={sha:f.sha,text:f.encoding==='base64'?from64(f.content):f.content};}catch(e){if(!(e instanceof Error)||!/404|Not Found/i.test(e.message))throw e;}
   if(existing&&!existing.text.includes('MONYGIST_COMMAND'))throw new Error('A different Codelab command workflow already exists. It was not overwritten; inspect it before running remote commands.');
-  if(!existing){const bytes=new TextEncoder().encode(codelabCommandWorkflowTemplate);let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));await github<void>(token,`/repos/${full}/contents/${encPath(workflowPath)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'Install MonyGist Codelab command workflow',content:btoa(binary),branch:defaultBranch})});}
-  const dispatchedAt=Date.now();await github<void>(token,`/repos/${full}/actions/workflows/monygist-codelab-command.yml/dispatches`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:branch,inputs:{command:clean}})});
+  if(!existing||(!existing.text.includes('engine_preset')&&existing.text.includes('MonyGist Codelab remote command'))){const bytes=new TextEncoder().encode(codelabCommandWorkflowTemplate);let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));await github<void>(token,`/repos/${full}/contents/${encPath(workflowPath)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:existing?'Upgrade MonyGist Codelab remote toolchain presets':'Install MonyGist Codelab command workflow',content:btoa(binary),branch:defaultBranch,...(existing?{sha:existing.sha}:{})})});}
+  const dispatchedAt=Date.now();await github<void>(token,`/repos/${full}/actions/workflows/monygist-codelab-command.yml/dispatches`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:branch,inputs:{command:clean,engine_preset:enginePreset}})});
   return {queued:true,workflowUrl:`https://github.com/${full}/actions/workflows/monygist-codelab-command.yml`,branch,dispatchedAt};
 }
 export async function latestCodelabCommandRun(token:string,full:string,branch:string,after:number):Promise<Run|null>{

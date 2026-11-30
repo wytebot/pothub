@@ -14,6 +14,7 @@ import { Billing } from './pages/Billing';
 import { ForgeBuild } from './pages/ForgeBuild';
 import { VercelBackend } from './pages/VercelBackend';
 import { GithubBackend } from './pages/GithubBackend';
+import { DeveloperTools, developerToolSearchEntries } from './pages/DeveloperTools';
 import { ConnectEverything } from './pages/ConnectEverything';
 import { getStorageInfo } from './storage/quota';
 import { useMe, signInWithGoogle, signOut } from './auth/session';
@@ -32,6 +33,7 @@ const primary: Route[] = [
   { path: '/deployments', label: 'Deployments', icon: 'play', el: <Deployments /> },
   { path: '/billing', label: 'Premium', icon: 'star', el: <Billing /> },
   { path: '/forge', label: 'App Builder', icon: 'download', el: <ForgeBuild /> },
+  { path: '/developer-tools', label: 'Developer Tools', icon: 'code', el: <DeveloperTools /> },
   { path: '/github-backend', label: 'GitHub Environments', icon: 'code', el: <GithubBackend /> },
   { path: '/vercel-backend', label: 'Vercel Backend', icon: 'globe', el: <VercelBackend /> },
 ];
@@ -45,18 +47,19 @@ const secondary: Route[] = [
   { path: '/storage', label: 'Storage information', el: <Storage /> },
 ];
 const all = [...primary, ...secondary];
-const searchEntries = [
+const searchEntries: Array<{path:string;label:string;icon:string;description:string;keywords:string}> = [
   { path: '/', label: 'Dashboard', icon: 'home', description: 'Workspace overview and shortcuts', keywords: 'home workspace dashboard overview' },
-  { path: '/codelab', label: 'CodeLab', icon: 'code', description: 'Edit repositories, review files, run local developer tools', keywords: 'github repository code editor edit commit branch pull request json base64 jwt regex uuid sha256 hash css html timestamp env redact signing keystore color url' },
-  { path: '/deployments', label: 'Deployments & logs', icon: 'play', description: 'GitHub and Vercel deployment history, build steps, logs and AI analysis', keywords: 'deploy deployment build logs failure debug ai repair artifacts actions vercel github' },
-  { path: '/forge', label: 'Android App Builder', icon: 'download', description: 'Build APK, AAB and web packages from repositories', keywords: 'android apk aab app builder build capacitor flutter react native signing' },
+  { path: '/codelab', label: 'CodeLab', icon: 'code', description: 'Edit repositories, review files, run local developer tools', keywords: 'github repository code editor edit commit branch pull request files terminal sandbox remote shell npm pkg install termux-style cli engines audit check preview branch create pull requests security review sandbox runner repository settings' },
+  { path: '/deployments', label: 'Deployments & logs', icon: 'play', description: 'GitHub and Vercel deployment history, build steps, logs and AI analysis', keywords: 'deploy deployment build logs failure debug ai repair artifacts actions vercel github github actions vercel deployments logs analysis artifacts repair' },
+  { path: '/forge', label: 'Android App Builder', icon: 'download', description: 'Build APK, AAB and web packages from repositories', keywords: 'android apk aab app builder build capacitor flutter react native signing build output quality checklist native capabilities quality preferences engines output formats' },
+  { path: '/developer-tools', label: 'Developer Tools', icon: 'code', description: '50 local utilities and AI-powered developer tools with IndexedDB history', keywords: 'base64 jwt keystore generator encoding decoding crypto json csv regex hash hmac aes uuid sql css html color timestamp developer tool' },
   { path: '/github-backend', label: 'GitHub Environment', icon: 'code', description: 'Repository secrets, variables and environment settings', keywords: 'github environment secret variable configuration' },
   { path: '/vercel-backend', label: 'Vercel Backend', icon: 'globe', description: 'Serverless backend projects and environment variables', keywords: 'vercel backend serverless api env secrets' },
-  { path: '/providers', label: 'AI Providers', icon: 'key', description: 'Manage AI provider connections, models and routing', keywords: 'ai key provider model openai gemini anthropic openrouter' },
-  { path: '/connect', label: 'Integrations', icon: 'plug', description: 'Connect supported accounts and services', keywords: 'connect integrations accounts plugins services' },
-  { path: '/sites', label: 'Configured websites', icon: 'link', description: 'Website diagnosis, saved sites and crawling tools', keywords: 'website site crawl diagnosis SEO inspect configured web' },
-  { path: '/billing', label: 'Billing & Premium', icon: 'star', description: 'Plans, payments, Premium status and recovery', keywords: 'billing payment premium plan subscription recovery code' },
-  { path: '/settings', label: 'Settings', icon: 'sliders', description: 'Account and app settings', keywords: 'settings account preference profile' },
+  { path: '/providers', label: 'AI Providers', icon: 'key', description: 'Manage AI provider connections, models and routing', keywords: 'ai key provider model openai gemini anthropic openrouter api keys models agents routing configuration' },
+  { path: '/connect', label: 'Integrations', icon: 'plug', description: 'Connect supported accounts and services', keywords: 'connect integrations accounts plugins services integrations connectors connected apps' },
+  { path: '/sites', label: 'Configured websites', icon: 'link', description: 'Website diagnosis, saved sites and crawling tools', keywords: 'website site crawl diagnosis SEO inspect configured web saved websites diagnosis crawler site tools' },
+  { path: '/billing', label: 'Billing & Premium', icon: 'star', description: 'Plans, payments, Premium status and recovery', keywords: 'billing payment premium plan subscription recovery code premium plans payment account recovery recovery code plan pricing' },
+  { path: '/settings', label: 'Settings', icon: 'sliders', description: 'Account and app settings', keywords: 'settings account preference profile preferences storage theme notifications' },
   { path: '/storage', label: 'Storage information', icon: 'folder', description: 'Local device storage and usage', keywords: 'storage indexeddb space quota files cache' },
   { path: '/support', label: 'Support', icon: 'file-text', description: 'Help and support information', keywords: 'help support' },
   { path: '/about', label: 'About & updates', icon: 'file', description: 'Version information and update check', keywords: 'version update about release' },
@@ -64,6 +67,7 @@ const searchEntries = [
   { path: '/privacy', label: 'Privacy information', icon: 'key', description: 'Privacy details', keywords: 'privacy data security' },
   { path: '/terms', label: 'Terms of service', icon: 'file-text', description: 'Terms and conditions', keywords: 'terms service conditions' },
 ];
+searchEntries.push(...developerToolSearchEntries);
 
 function useRoute() {
   const [h, setH] = useState(() => location.hash.slice(1) || '/');
@@ -91,9 +95,9 @@ function AppInner() {
   const [installed, setInstalled] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
   const touch = useRef<{ y: number; on: boolean } | null>(null);
-  const routePath = path.split('?')[0].startsWith('/sites/') ? '/sites' : path.split('?')[0]; // the old backlink, diagnosis and crawl pages now live inside Configured websites
+  const routePath = path.split('?')[0].startsWith('/sites/') ? '/sites' : path.split('?')[0].startsWith('/developer-tools/') ? '/developer-tools' : path.split('?')[0]; // the old backlink, diagnosis and crawl pages now live inside Configured websites
   const requestedRoute: Route = all.find((r) => r.path === routePath) ?? (path.startsWith('/legal/') ? { path: '/legal', label: 'Legal documents', el: <Legal id={path.slice(7)} /> } : primary[0]);
-  const guestAccessible = new Set(['/', '/providers', '/legal', '/privacy', '/terms', '/support', '/about']);
+  const guestAccessible = new Set(['/', '/providers', '/developer-tools', '/legal', '/privacy', '/terms', '/support', '/about']);
   const route: Route = !me && !guestAccessible.has(requestedRoute.path) ? primary[0] : requestedRoute;
 
   useEffect(() => setDrawer(false), [path]);
@@ -108,7 +112,7 @@ function AppInner() {
   useEffect(() => { const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); setSearchQuery(''); setSearchActive(0); } if (e.key === 'Escape' && searchOpen) { e.preventDefault(); setSearchOpen(false); window.setTimeout(() => searchButton.current?.focus(), 0); } }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [searchOpen]);
 
   // Render a public, crawlable guest workspace while Firebase restores the session. Protected navigation is hidden for guests.
-  const searchResults = searchEntries.filter(entry => me ? true : guestAccessible.has(entry.path)).filter(entry => `${entry.label} ${entry.description} ${entry.keywords}`.toLowerCase().includes(searchQuery.trim().toLowerCase())).slice(0, 12);
+  const searchResults = searchEntries.filter(entry => me ? true : guestAccessible.has(entry.path) || entry.path.startsWith('/developer-tools/tool/')).filter(entry => `${entry.label} ${entry.description} ${entry.keywords}`.toLowerCase().includes(searchQuery.trim().toLowerCase())).slice(0, 50);
   const openSearchResult = (path: string) => { setSearchOpen(false); location.hash = `#${path}`; };
 
   const link = (r: Route) => (
@@ -129,8 +133,8 @@ function AppInner() {
       {searchOpen && <div className="global-search-scrim" onMouseDown={e => { if (e.target === e.currentTarget) setSearchOpen(false); }}><section className="global-search-dialog" role="dialog" aria-modal="true" aria-labelledby="global-search-title"><div className="global-search-head"><Icon name="search" size={18}/><input ref={searchInput} role="combobox" aria-expanded={true} aria-controls="global-search-results" aria-activedescendant={searchResults[searchActive]?`global-search-result-${searchActive}`:undefined} value={searchQuery} onChange={e => { setSearchQuery(e.target.value); setSearchActive(0); }} onKeyDown={e => { if(e.key==='ArrowDown'){e.preventDefault();setSearchActive(i=>searchResults.length?Math.min(i+1,searchResults.length-1):0);}else if(e.key==='ArrowUp'){e.preventDefault();setSearchActive(i=>searchResults.length?Math.max(i-1,0):0);}else if(e.key==='Enter'&&searchResults[searchActive]){e.preventDefault();openSearchResult(searchResults[searchActive].path);}}} placeholder="Search pages, tools, integrations…" aria-label="Search workspace"/><button type="button" className="global-search-close" onClick={()=>{setSearchOpen(false);window.setTimeout(()=>searchButton.current?.focus(),0);}} aria-label="Close search"><Icon name="close" size={18}/></button></div><div id="global-search-results" className="global-search-results" role="listbox"><h2 id="global-search-title">{searchQuery?'Results':'Quick access'}</h2>{searchResults.length?searchResults.map((entry,i)=><button type="button" role="option" aria-selected={i===searchActive} id={`global-search-result-${i}`} className="global-search-result" key={entry.path} onMouseEnter={()=>setSearchActive(i)} onClick={()=>openSearchResult(entry.path)}><span className="global-search-icon"><Icon name={entry.icon as IconName} size={18}/></span><span className="global-search-copy"><strong>{entry.label}</strong><small>{entry.description}</small></span><span className="global-search-enter">↵</span></button>):<p className="global-search-empty">No matching workspace pages. Search by a feature name or keyword.</p>}</div><footer className="global-search-footer"><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>Esc</kbd> Close</span><span>Local search · No API call</span></footer></section></div>}
       {drawer && <div className="drawer-scrim" onClick={() => setDrawer(false)} />}
       <nav className={`sidebar${drawer ? ' open' : ''}`} aria-label="Main">
-        <div className="brand desk">MonyGist</div>
-        <div className="nav-group">{(me ? primary : primary.filter((r) => r.path === '/' || r.path === '/providers')).map(link)}</div>
+        <div className="brand desk">MonyGist</div><button type="button" className="nav-link drawer-search" onClick={()=>{setSearchOpen(true);setSearchQuery('');setSearchActive(0);setDrawer(false);}}><Icon name="search" size={18}/>Search workspace</button>
+        <div className="nav-group">{(me ? primary : primary.filter((r) => r.path === '/' || r.path === '/providers' || r.path === '/developer-tools')).map(link)}</div>
         {me && <div className="nav-group bottom">
           <button className="nav-link more-toggle" aria-expanded={more} aria-controls="more-nav" onClick={() => setMore((m) => { const next = !m; try { localStorage.setItem('ui.more', next ? '1' : '0'); } catch { /* navigation still works if storage is blocked */ } return next; })}>
             <span className={`chev${more ? ' up' : ''}`}><Icon name="chevron" size={16} /></span>More
