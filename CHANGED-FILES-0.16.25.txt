@@ -1,0 +1,12 @@
+MonyGist 0.16.25 — resumable repository context
+
+ADDED MONYGIST-0.16.25-CHANGELOG.md
+ADDED CHANGED-FILES-0.16.25.txt
+ADDED src/repo/context-reading.test.ts
+MODIFIED CHANGES.md
+MODIFIED package.json
+MODIFIED src/pages/Home.tsx
+MODIFIED src/repo/context.ts
+MODIFIED src/repo/agent.ts
+
+Tagged repository chat now reads one bounded chunk per turn and persists the manifest/cursor/findings per chat. Continue resumes the next chunk; model findings steer unread file order. Imported deployment log analysis uses the same reader. Dedicated Analyze/Fix uses smaller sequential chunks to reduce rate-limit pressure.
