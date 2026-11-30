@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/check-native-dialogs.mjs && tsc --noEmit && vite build",
+    "build": "node scripts/check-native-dialogs.mjs && tsc --noEmit && node ./node_modules/vite/bin/vite.js build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "check:raw-imports": "node scripts/check-raw-imports.mjs",
