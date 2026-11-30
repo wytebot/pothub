@@ -1,0 +1,25 @@
+MonyGist 0.16.9 verification
+Date: 2026-11-28
+
+PASS
+- Search/crawler focused tests: 17/17 PASS (Node v22 native TS stripping).
+- Native-dialog guard: PASS.
+- Raw import target guard: PASS.
+- API sandbox route and agent route JavaScript syntax checks: PASS.
+- TypeScript/TSX syntax transpile: 173 source files, 0 syntax diagnostics.
+- Runner engine detection/path-safety manual checks: PASS for Node/Flutter/Python detection and ordinary/traversal/drive-letter/backslash paths.
+- ZIP integrity after packaging: (checked separately before release).
+
+BLOCKED / NOT RUN
+- npm run typecheck: blocked, missing installed Vite type definition (TS2688: vite/client).
+- npm run build: blocked at TypeScript stage by missing vite/client; no Vite build artifact produced.
+- npm test: native dialog guard passes, but Vitest is not installed (vitest: not found).
+- New tool-agent Vitest tests and runner engine test suite not executed because dependencies are unavailable and Node's native TS stripping does not resolve the test's .js import to .ts.
+- No Docker daemon/runner deployment, Vercel production deployment, Firebase auth, browser, or Android device integration test performed.
+- Optional Browserless fallback test uses injected renderer mock; live browser-render endpoint not tested.
+
+Do not describe this as a dependency-enabled production build or live deployment verification.
+
+Release archive
+- Complete project ZIP: MonyGist full agent sandbox crawl wiring 0.16.9.zip
+- ZIP test: PASS (no corrupt entries).

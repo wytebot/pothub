@@ -1,0 +1,17 @@
+.github/workflows/monygist-agent.yml (updated)
+.github/workflows/monygist-codelab-command.yml (new)
+src/repo/github.ts (agent workflow bootstrap/default branch fix; Codelab command workflow install/dispatch; run status/log helpers)
+src/repo/GithubTab.tsx (Cloud Agent panel integration)
+src/repo/CloudAgentPanel.tsx (new; provider setup, run monitor, logs, cancel/retry)
+src/pages/Codelab.tsx (GitHub-hosted remote command workflow, status/steps/logs, cancel/retry)
+src/styles.css (Cloud Agent and Codelab job UI)
+scripts/monygist-agent.mjs (multi-project install/verification, safe path/deletion, secret scrub)
+scripts/monygist-agent.test.mjs (new; workflow and agent safety tests)
+package.json (version 0.16.10; test:agent-workflow script)
+MONYGIST-CLOUD-AGENT-SETUP.md (architecture corrected)
+CLOUD-AGENT-GITHUB-FLOW-0.16.10.md (new setup/permissions/limits guide)
+MONYGIST-0.16.10-CHANGELOG.md (new)
+AUDIT-0.16.10.md (updated audit)
+BUILD-VERIFICATION-0.16.10.txt (verification record)
+CHANGES.md
+README.md
