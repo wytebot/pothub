@@ -6,6 +6,12 @@ on:
         description: Command to run in the repository workspace (max 4,000 characters)
         required: true
         type: string
+      engine_preset:
+        description: Extra toolchain for this ephemeral runner
+        required: false
+        type: choice
+        options: [minimal, termux, android, flutter, full]
+        default: minimal
 permissions:
   contents: read
 concurrency:
@@ -14,25 +20,82 @@ concurrency:
 jobs:
   command:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Setup Java 17
+        if: inputs.engine_preset == 'android' || inputs.engine_preset == 'flutter' || inputs.engine_preset == 'full'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Setup Android SDK and native build tools
+        if: inputs.engine_preset == 'android' || inputs.engine_preset == 'flutter' || inputs.engine_preset == 'full'
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages and native build tools
+        if: inputs.engine_preset == 'android' || inputs.engine_preset == 'flutter' || inputs.engine_preset == 'full'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build clang llvm pkg-config zip unzip jq libssl-dev libffi-dev
+          yes | sdkmanager --licenses || true
+          sdkmanager --install 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+          echo "Android SDK: ${ANDROID_HOME:-${ANDROID_SDK_ROOT:-not detected}}"
+          sdkmanager --version
+      - name: Provision Termux-style CLI compatibility packages (Ubuntu)
+        if: inputs.engine_preset == 'termux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang cmake pkg-config git curl wget jq zip unzip python3 python3-pip openssl nano
+      - name: Setup Flutter
+        if: inputs.engine_preset == 'flutter' || inputs.engine_preset == 'full'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Setup Go
+        if: inputs.engine_preset == 'full'
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Setup Rust
+        if: inputs.engine_preset == 'full'
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Execute requested command
         env:
           MONYGIST_COMMAND: ${{ inputs.command }}
+          MONYGIST_ENGINE_PRESET: ${{ inputs.engine_preset || 'minimal' }}
         run: |
           set +e
           unset GITHUB_TOKEN GH_TOKEN ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
-          printf 'Command: %s\n\n' "$MONYGIST_COMMAND" > monygist-codelab-command-output.txt
+          # Termux-style pkg compatibility on this Ubuntu runner (maps to apt, not Termux Android).
+          pkg() {
+            sub="${1:-}"; shift || true
+            case "$sub" in
+              update) sudo apt-get update;;
+              upgrade) sudo apt-get upgrade -y;;
+              install) sudo apt-get install -y "$@";;
+              uninstall|remove) sudo apt-get remove -y "$@";;
+              search) apt-cache search "$@";;
+              list-installed) dpkg-query -W -f='${Package} ${Version}\n' 2>/dev/null;;
+              *) echo "pkg compatibility: update | upgrade | install packages | remove packages | search terms | list-installed"; return 2;;
+            esac
+          }
+          export -f pkg
+          printf 'Engine preset: %s\nCommand: %s\n\n' "$MONYGIST_ENGINE_PRESET" "$MONYGIST_COMMAND" > monygist-codelab-command-output.txt
           bash -lc "$MONYGIST_COMMAND" >> monygist-codelab-command-output.txt 2>&1
           EXIT_CODE=$?
           printf '\nExit code: %s\n' "$EXIT_CODE" >> monygist-codelab-command-output.txt

@@ -1,5 +1,5 @@
 name: Pothub Forge Build Worker
-run-name: Forge ${{ inputs.repository }}@${{ inputs.ref || 'default' }} · ${{ inputs.output }}
+run-name: Forge ${{ inputs.request_user_id }} · ${{ inputs.request_reservation }} · ${{ inputs.repository }}@${{ inputs.ref || 'default' }} · ${{ inputs.output }}
 on:
   workflow_dispatch:
     inputs:
@@ -41,6 +41,14 @@ on:
         type: string
       request_summary:
         description: User request context
+        required: false
+        type: string
+      request_user_id:
+        description: Verified MonyGist user ID (set by dispatch API for free-quota accounting)
+        required: false
+        type: string
+      request_reservation:
+        description: Quota reservation ID set by dispatch API
         required: false
         type: string
 permissions:

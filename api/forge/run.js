@@ -48,7 +48,6 @@ export default async function handler(req, res) {
   try {
     const who = await verifyIdToken(req.headers.authorization);
     if (!who) return fail(req, res, 401, 'Sign in again to inspect cloud build logs.');
-    if (!pro(who)) return fail(req, res, 403, 'Cloud build log inspection is a Pro feature.');
     if (limited(`forge-run-detail:${who.uid}`, 30)) return fail(req, res, 429, 'Log inspection limit reached. Wait a minute and retry.');
     const runId = String(req.query?.runId || '');
     if (!/^\d{1,20}$/.test(runId)) return fail(req, res, 400, 'Invalid build run ID.');
@@ -63,6 +62,7 @@ export default async function handler(req, res) {
       fetch(`${base}/artifacts?per_page=20`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null),
     ]);
     if (!runResponse.ok) return fail(req, res, 404, 'Build run not found or inaccessible.');
+    if (!pro(who)) { const runOwnerTitle = String((await runResponse.clone().json().catch(() => ({})))?.display_title || ''); if (!runOwnerTitle.startsWith(`Forge ${who.uid} ·`)) return fail(req, res, 403, 'This build is not in your free build history.'); }
     if (!jobsResponse.ok) return fail(req, res, 502, 'Could not read build job timeline.');
     const [meta, jobsData, artifactsData] = await Promise.all([
       runResponse.json(), jobsResponse.json(), artifactsResponse?.ok ? artifactsResponse.json().catch(() => ({ artifacts: [] })) : Promise.resolve({ artifacts: [] }),
