@@ -1,0 +1,13 @@
+PotHub 0.16.7 changed files relative to 0.16.6 baseline
+
+MODIFIED CHANGES.md
+MODIFIED package.json
+MODIFIED server/src/crawl.test.ts
+MODIFIED server/src/crawl.ts
+MODIFIED src/repo/AnalyzePanel.tsx
+MODIFIED src/repo/flow.ts
+ADDED AUDIT-0.16.7.md
+ADDED BUILD-VERIFICATION-0.16.7.txt
+ADDED CHANGED-FILES-0.16.7.txt
+ADDED MONYGIST-0.16.7-CHANGELOG.md
+ADDED src/repo/rollback.test.ts
