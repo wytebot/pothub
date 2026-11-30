@@ -38,12 +38,12 @@ export default async function handler(req, res) {
     const projectType = ['auto', 'node', 'flutter', 'android', 'react-native', 'capacitor', 'capacitor-url', 'twa'].includes(body.projectType) ? body.projectType : 'auto';
     if (body.appLinkDomain && projectType !== 'capacitor' && projectType !== 'auto') return fail(req, res, 400, 'App Links domain wiring is supported for Capacitor or Auto-detect builds only.');
     if (!repository && !(['capacitor-url','twa'].includes(projectType) && sourceUrl)) return fail(req, res, 400, 'Provide a valid GitHub repository or a secure HTTPS website URL for URL-based Android engines.');
-    const output = ['auto', 'web', 'apk', 'apk-and-aab'].includes(body.output) ? body.output : 'auto';
-    if (!premium && !['apk','apk-and-aab'].includes(output)) return fail(req, res, 403, 'Free builds must select APK or APK + AAB output. Web and Auto output require Premium. Free accounts receive 5 successful Android package builds.');
+    const output = ['auto', 'web', 'apk', 'aab', 'apk-and-aab'].includes(body.output) ? body.output : 'auto';
+    if (!premium && !['apk','aab','apk-and-aab'].includes(output)) return fail(req, res, 403, 'Free builds must select APK or APK + AAB output. Web and Auto output require Premium. Free accounts receive 5 successful Android package builds.');
     if (['capacitor-url','twa'].includes(projectType) && output === 'web') return fail(req, res, 400, 'URL wrapper engines only support Android package output.');
     const nativeFeatures = Array.isArray(body.nativeFeatures) ? body.nativeFeatures.filter(x => ['camera','location','push','local-notifications','biometrics','files','share','haptics','network','clipboard','auth-audit'].includes(x)).slice(0,11) : [];
     const qualityOptions = Array.isArray(body.qualityOptions) ? body.qualityOptions.filter(x => ['tests','lint','release','debug','audit','mapping','signing'].includes(x)).slice(0,7) : ['tests','lint','release','debug'];
-    if (output === 'apk-and-aab' && !qualityOptions.includes('release')) return fail(req, res, 400, 'APK + AAB output requires the Release APK preference to be enabled.');
+    if (['aab','apk-and-aab'].includes(output) && !qualityOptions.includes('release')) return fail(req, res, 400, 'AAB output requires the Release build preference to be enabled.');
     if (output === 'apk' && !qualityOptions.includes('release') && !qualityOptions.includes('debug')) return fail(req, res, 400, 'Select Debug APK or Release APK in build preferences.');
     const requestSummary = String(body.requestSummary || '').slice(0,500);
     const ref = cleanRef(body.ref);

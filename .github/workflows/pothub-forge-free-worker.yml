@@ -29,7 +29,7 @@ on:
         description: Requested output
         required: true
         type: choice
-        options: [auto, web, apk, apk-and-aab]
+        options: [auto, web, apk, aab, apk-and-aab]
         default: apk-and-aab
       native_features:
         description: Optional comma-separated native capabilities
@@ -148,11 +148,11 @@ jobs:
           if [ "$target" = web ] && [ "$type" = react-native ] && ! grep -q 'react-native-web\|"expo"' source/package.json; then echo 'React Native web output requires react-native-web or Expo web support.'; exit 1; fi
           if [ "$target" != web ] && [ "$type" = node ]; then echo 'APK output is not supported for Node-only web projects.'; exit 1; fi
           echo "type=$type" >> "$GITHUB_OUTPUT"; echo "target=$target" >> "$GITHUB_OUTPUT"
-          if [ "$target" != web ]; then q=",${QUALITY_OPTIONS},"; if [[ "$q" != *",debug,"* && "$q" != *",release,"* ]]; then echo 'Select debug or release APK output.'; exit 1; fi; fi
-          if [ "$target" = apk-and-aab ] && [[ ",${QUALITY_OPTIONS}," != *",release,"* ]]; then echo 'AAB requires release preference.'; exit 1; fi
+          if [ "$target" = apk ] || [ "$target" = apk-and-aab ]; then q=",${QUALITY_OPTIONS},"; if [[ "$q" != *",debug,"* && "$q" != *",release,"* ]]; then echo 'Select debug or release APK output.'; exit 1; fi; fi
+          if [ "$target" = aab ] || [ "$target" = apk-and-aab ]; then if [[ ",${QUALITY_OPTIONS}," != *",release,"* ]]; then echo 'AAB requires release preference.'; exit 1; fi; fi
           echo "Detected framework: $type; output: $target"
       - name: Validate existing release signing configuration
-        if: contains(inputs.quality_options, 'signing') && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab')
+        if: contains(inputs.quality_options, 'signing') && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab')
         run: |
           if ! find source -type f \
             \( -name 'build.gradle' -o -name 'build.gradle.kts' \) \
@@ -230,13 +230,13 @@ jobs:
             npx cap sync android
           fi
       - name: Setup Java for Android
-        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab'
+        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - name: Setup Android SDK
-        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab'
+        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab'
         uses: android-actions/setup-android@v3
       - name: Setup Flutter
         if: steps.detect.outputs.type == 'flutter'
@@ -245,13 +245,13 @@ jobs:
           channel: stable
           cache: true
       - name: Native API and sign-in configuration audit
-        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab'
+        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab'
         env:
           FORGE_SOURCE_DIR: ${{ github.workspace }}/source
           FORGE_NATIVE_FEATURES: ${{ inputs.native_features }}
         run: node "$GITHUB_WORKSPACE/scripts/forge-native-audit.mjs"
       - name: Build website TWA package with Bubblewrap CLI (experimental non-interactive mode)
-        if: steps.detect.outputs.type == 'twa' && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab')
+        if: steps.detect.outputs.type == 'twa' && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab')
         env:
           SOURCE_URL: ${{ inputs.source_url }}
         run: |
@@ -260,10 +260,10 @@ jobs:
           bubblewrap build || { echo 'TWA build failed; check manifest and Digital Asset Links requirements.'; exit 1; }
           mkdir -p artifacts
           find . -maxdepth 5 -type f \(-name '*.apk' -o -name '*.aab'\) -exec cp {} artifacts/ \;
-          find artifacts -name '*.apk' -type f -size +0c | grep -q . || { echo 'TWA APK output missing'; exit 1; }
-          if [ "${{ inputs.output }}" = 'apk-and-aab' ]; then find artifacts -name '*.aab' -type f -size +0c | grep -q . || { echo 'TWA AAB output missing'; exit 1; }; fi
+          if [ '${{ inputs.output }}' = 'apk' ] || [ '${{ inputs.output }}' = 'apk-and-aab' ]; then find artifacts -name '*.apk' -type f -size +0c | grep -q . || { echo 'TWA APK output missing'; exit 1; }; fi
+          if [ "${{ inputs.output }}" = 'aab' ] || [ "${{ inputs.output }}" = 'apk-and-aab' ]; then find artifacts -name '*.aab' -type f -size +0c | grep -q . || { echo 'TWA AAB output missing'; exit 1; }; fi
       - name: Build Flutter APK and AAB
-        if: steps.detect.outputs.type == 'flutter' && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab')
+        if: steps.detect.outputs.type == 'flutter' && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab')
         working-directory: source
         env:
           QUALITY_OPTIONS: ${{ inputs.quality_options }}
@@ -273,13 +273,13 @@ jobs:
           if [[ ",${QUALITY_OPTIONS}," == *",lint,"* ]]; then flutter analyze --no-pub; fi
           if [[ ",${QUALITY_OPTIONS}," == *",tests,"* ]]; then flutter test --no-pub; fi
           mkdir -p ../artifacts
-          if [[ ",${QUALITY_OPTIONS}," == *",debug,"* ]]; then flutter build apk --debug --no-pub; cp build/app/outputs/flutter-apk/*.apk ../artifacts/; fi
-          if [[ ",${QUALITY_OPTIONS}," == *",release,"* ]]; then if flutter build apk --release --no-pub; then cp build/app/outputs/flutter-apk/*release*.apk ../artifacts/ 2>/dev/null || true; else echo 'Release APK build failed.'; exit 1; fi; fi
-          if [ "$TARGET_OUTPUT" = 'apk-and-aab' ]; then if flutter build appbundle --release --no-pub; then cp build/app/outputs/bundle/release/*.aab ../artifacts/ 2>/dev/null || true; else echo 'AAB build failed.'; exit 1; fi
-          if [ "$TARGET_OUTPUT" = 'apk-and-aab' ]; then find ../artifacts -name '*.aab' -type f -size +0c | grep -q . || { echo 'AAB output is missing.'; exit 1; }; fi; fi
-          find ../artifacts -name '*.apk' -type f -size +0c | grep -q . || { echo 'APK missing'; exit 1; }
+          if [[ ",${QUALITY_OPTIONS}," == *",debug,"* ]] && [ "$TARGET_OUTPUT" != 'aab' ]; then flutter build apk --debug --no-pub; cp build/app/outputs/flutter-apk/*.apk ../artifacts/; fi
+          if [[ ",${QUALITY_OPTIONS}," == *",release,"* ]] && [ "$TARGET_OUTPUT" != 'aab' ]; then if flutter build apk --release --no-pub; then cp build/app/outputs/flutter-apk/*release*.apk ../artifacts/ 2>/dev/null || true; else echo 'Release APK build failed.'; exit 1; fi; fi
+          if [ "$TARGET_OUTPUT" = 'aab' ] || [ "$TARGET_OUTPUT" = 'apk-and-aab' ]; then if flutter build appbundle --release --no-pub; then cp build/app/outputs/bundle/release/*.aab ../artifacts/ 2>/dev/null || true; else echo 'AAB build failed.'; exit 1; fi
+          if [ "$TARGET_OUTPUT" = 'aab' ] || [ "$TARGET_OUTPUT" = 'apk-and-aab' ]; then find ../artifacts -name '*.aab' -type f -size +0c | grep -q . || { echo 'AAB output is missing.'; exit 1; }; fi; fi
+          if [ "$TARGET_OUTPUT" != 'aab' ]; then find ../artifacts -name '*.apk' -type f -size +0c | grep -q . || { echo 'APK missing'; exit 1; }; fi
       - name: Build native Android Gradle APK and AAB
-        if: steps.detect.outputs.type != 'flutter' && steps.detect.outputs.type != 'twa' && (steps.detect.outputs.type == 'android' || steps.detect.outputs.type == 'react-native' || steps.detect.outputs.type == 'capacitor') && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab')
+        if: steps.detect.outputs.type != 'flutter' && steps.detect.outputs.type != 'twa' && (steps.detect.outputs.type == 'android' || steps.detect.outputs.type == 'react-native' || steps.detect.outputs.type == 'capacitor') && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab')
         env:
           QUALITY_OPTIONS: ${{ inputs.quality_options }}
           TARGET_OUTPUT: ${{ steps.detect.outputs.target }}
@@ -290,18 +290,18 @@ jobs:
           if [[ ",${QUALITY_OPTIONS}," == *",tests,"* ]]; then ./gradlew test --no-daemon; fi
           if [[ ",${QUALITY_OPTIONS}," == *",lint,"* ]]; then ./gradlew lint --no-daemon; fi
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
-          if [[ ",${QUALITY_OPTIONS}," == *",debug,"* ]]; then ./gradlew assembleDebug --no-daemon; find . -path '*/build/outputs/apk/debug/*.apk' -type f -exec cp {} "$GITHUB_WORKSPACE/artifacts/" \;; fi
-          if [[ ",${QUALITY_OPTIONS}," == *",release,"* ]]; then if ./gradlew assembleRelease --no-daemon; then find . -path '*/build/outputs/apk/release/*.apk' -type f -exec cp {} "$GITHUB_WORKSPACE/artifacts/" \; || true; else echo 'Release APK build failed.'; exit 1; fi; fi
-          if [ "$TARGET_OUTPUT" = 'apk-and-aab' ]; then if ./gradlew bundleRelease --no-daemon; then find . -path '*/build/outputs/bundle/release/*.aab' -type f -exec cp {} "$GITHUB_WORKSPACE/artifacts/" \; || true; else echo 'AAB build failed.'; exit 1; fi
-          if [ "$TARGET_OUTPUT" = 'apk-and-aab' ]; then find "$GITHUB_WORKSPACE/artifacts" -name '*.aab' -type f -size +0c | grep -q . || { echo 'AAB output is missing.'; exit 1; }; fi; fi
-          find "$GITHUB_WORKSPACE/artifacts" -name '*.apk' -type f -size +0c | grep -q . || { echo 'APK artifact missing'; exit 1; }
+          if [[ ",${QUALITY_OPTIONS}," == *",debug,"* ]] && [ "$TARGET_OUTPUT" != 'aab' ]; then ./gradlew assembleDebug --no-daemon; find . -path '*/build/outputs/apk/debug/*.apk' -type f -exec cp {} "$GITHUB_WORKSPACE/artifacts/" \;; fi
+          if [[ ",${QUALITY_OPTIONS}," == *",release,"* ]] && [ "$TARGET_OUTPUT" != 'aab' ]; then if ./gradlew assembleRelease --no-daemon; then find . -path '*/build/outputs/apk/release/*.apk' -type f -exec cp {} "$GITHUB_WORKSPACE/artifacts/" \; || true; else echo 'Release APK build failed.'; exit 1; fi; fi
+          if [ "$TARGET_OUTPUT" = 'aab' ] || [ "$TARGET_OUTPUT" = 'apk-and-aab' ]; then if ./gradlew bundleRelease --no-daemon; then find . -path '*/build/outputs/bundle/release/*.aab' -type f -exec cp {} "$GITHUB_WORKSPACE/artifacts/" \; || true; else echo 'AAB build failed.'; exit 1; fi
+          if [ "$TARGET_OUTPUT" = 'aab' ] || [ "$TARGET_OUTPUT" = 'apk-and-aab' ]; then find "$GITHUB_WORKSPACE/artifacts" -name '*.aab' -type f -size +0c | grep -q . || { echo 'AAB output is missing.'; exit 1; }; fi; fi
+          if [ "$TARGET_OUTPUT" != 'aab' ]; then find "$GITHUB_WORKSPACE/artifacts" -name '*.apk' -type f -size +0c | grep -q . || { echo 'APK artifact missing'; exit 1; }; fi
       - name: Include native API audit report
-        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab'
+        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab'
         run: |
           if [ -f source/MONYGIST-NATIVE-API-AUDIT.md ]; then mkdir -p artifacts/audit; cp source/MONYGIST-NATIVE-API-AUDIT.md artifacts/audit/; fi
           if [ -f source/MONYGIST-NATIVE-CAPABILITIES.md ]; then mkdir -p artifacts/audit; cp source/MONYGIST-NATIVE-CAPABILITIES.md artifacts/audit/; fi
       - name: Collect mapping and symbol files
-        if: contains(inputs.quality_options, 'mapping') && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab')
+        if: contains(inputs.quality_options, 'mapping') && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab')
         run: |
           mkdir -p artifacts/symbols
           find source -type f \
@@ -309,7 +309,7 @@ jobs:
             -not -path '*/node_modules/*' -not -path '*/.git/*' \
             -exec cp --parents {} artifacts/symbols/ \; || true
       - name: Package generated native integration files
-        if: always() && steps.detect.outputs.type == 'capacitor' && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab')
+        if: always() && steps.detect.outputs.type == 'capacitor' && (steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab')
         run: |
           mkdir -p artifacts/source-integration
           cp source/package.json artifacts/source-integration/ 2>/dev/null || true
@@ -338,7 +338,7 @@ jobs:
           (cd artifacts && zip -qr native-integration-source.zip source-integration)
           rm -rf artifacts/source-integration
       - name: Upload Android artifacts
-        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'apk-and-aab'
+        if: steps.detect.outputs.target == 'apk' || steps.detect.outputs.target == 'aab' || steps.detect.outputs.target == 'apk-and-aab'
         uses: actions/upload-artifact@v4
         with:
           name: pothub-android-build
