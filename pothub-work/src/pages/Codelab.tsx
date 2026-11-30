@@ -14,7 +14,7 @@ import { dispatchCodelabCommand, latestCodelabCommandRun, workflowRunStatus, run
 
 type Repo = { id: number; name: string; full_name: string; private: boolean; default_branch: string; description?: string; pushed_at?: string };
 const ago = (t: number) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); if (s < 45) return 'just now'; const m = Math.round(s / 60); if (m < 60) return `${m} min${m === 1 ? '' : 's'} ago`; const h = Math.round(m / 60); if (h < 24) return `${h} hr${h === 1 ? '' : 's'} ago`; const d = Math.round(h / 24); if (d < 30) return `${d} day${d === 1 ? '' : 's'} ago`; return new Date(t).toLocaleDateString(); };
-type TreeItem = { path: string; type: 'blob' | 'tree'; sha: string; size?: number };
+type TreeItem = { path: string; type: 'blob' | 'tree'; sha: string; size?: number; mode?: string };
 type StageEntry = { path: string; content: string | null; binary?: boolean };
 type Commit = { sha: string; commit: { message: string; author?: { name?: string; date?: string } }; html_url: string };
 const API = 'https://api.github.com';
