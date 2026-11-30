@@ -1273,3 +1273,5 @@ button, .btn, .nav-link, .icon-btn, .select-btn { touch-action: manipulation; }
   .main { padding-left: 48px; padding-right: 48px; }
   .page { max-width: 1360px; }
 }
+
+.devtools-export-format{display:inline-flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.8rem;min-width:min(100%,150px)}.devtools-export-format select{min-width:150px;max-width:100%;border:1px solid var(--border);border-radius:10px;padding:9px 10px;background:var(--surface);color:var(--text);font:inherit}.devtools-workbench .row.wrap{align-items:flex-end}
