@@ -22,4 +22,26 @@ describe('Codelab local tools', () => {
   it('redacts common secret variable names but keeps ordinary variables', () => { const result = redactEnv('API_TOKEN=secret\nDATABASE_URL=postgres://user:pass\nAPP_MODE=prod'); expect(result).toContain('API_TOKEN= <REDACTED>'); expect(result).toContain('DATABASE_URL= <REDACTED>'); expect(result).toContain('APP_MODE=prod'); });
   it('minifies CSS while preserving string contents and calc arithmetic spacing', () => { expect(minifyCss('/*x*/ .a  .b { content: "two  words"; width: calc(100% - 2px); }')).toBe('.a .b{content:"two  words";width:calc(100% - 2px)}'); });
   it('converts color values', () => { expect(convertColor('#fff')).toContain('RGB: rgb(255, 255, 255)'); expect(convertColor('rgb(255, 0, 0)')).toContain('HSL: hsl(0, 100%, 50%)'); expect(() => convertColor('rgb(256,0,0)')).toThrow(); });
+  it('minifies CSS without changing selector or media-query meaning', () => {
+    expect(minifyCss('@media (min-width: 600px) and (max-width: 900px) { .a { color: red } }')).toBe('@media (min-width:600px) and (max-width:900px){.a{color:red}}');
+    expect(minifyCss('.card * { margin: 0 }')).toBe('.card *{margin:0}');
+    expect(minifyCss(':not(.a) .b { color: red !important; margin: -1px -2px }')).toBe(':not(.a) .b{color:red!important;margin:-1px -2px}');
+    expect(minifyCss('a[href] span, .a :hover { x: y }')).toBe('a[href] span,.a :hover{x:y}');
+    expect(minifyCss('a { background: url(data:image/png;base64,AAA=) no-repeat }')).toBe('a{background:url(data:image/png;base64,AAA=) no-repeat}');
+  });
+  it('redacts multi-line quoted secrets completely and generic KEY variables', () => {
+    const result = redactEnv('PRIVATE_KEY="-----BEGIN KEY-----\nabcdef\n-----END KEY-----"\nSTRIPE_KEY=sk_live_x\nAPP=1');
+    expect(result).not.toContain('abcdef'); expect(result).not.toContain('END KEY'); expect(result).not.toContain('sk_live_x'); expect(result).toContain('APP=1');
+  });
+  it('decodes URL-safe and unpadded Base64 and rejects junk with a clear message', () => { expect(base64Decode('aGk')).toBe('hi'); expect(base64Decode('aGVsbG8_')).toBe('hello?'); expect(() => base64Decode('@@@')).toThrow('not valid Base64'); });
+  it('converts rgba, hsl and 8-digit hex colors', () => {
+    expect(convertColor('hsl(0, 100%, 50%)')).toContain('HEX: #FF0000');
+    expect(convertColor('#ff000080')).toContain('Alpha: 0.5');
+    expect(convertColor('rgba(0, 0, 0, 0.25)')).toContain('Alpha: 0.25');
+  });
+  it('regex tester accepts /pattern/flags, rejects an empty pattern and caps output', () => {
+    expect(testRegex('/a/i\nAbA', 'g')).toContain('Match: A');
+    expect(() => testRegex('\nabc', 'g')).toThrow('pattern');
+    expect(testRegex('a\n' + 'a'.repeat(900), 'g')).toContain('first 500');
+  });
 });

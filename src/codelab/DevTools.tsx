@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { platform } from '../platform';
 import {
   base64Decode, base64Encode, convertColor, convertTimestamp, decodeJwt, formatJson,
   generateAndroidSigningSetup, generateUuid, htmlEscape, htmlUnescape, minifyCss,
@@ -13,13 +14,13 @@ const tools: { id: Tool; label: string; desc: string }[] = [
   { id: 'jwt', label: 'JWT Decoder', desc: 'Decode header and payload locally. Signature is not verified.' },
   { id: 'hash', label: 'SHA-256', desc: 'Calculate SHA-256 locally in your browser.' },
   { id: 'uuid', label: 'UUID Generator', desc: 'Generate cryptographically random UUIDs.' },
-  { id: 'regex', label: 'Regex Tester', desc: 'Test patterns against sample text.' },
+  { id: 'regex', label: 'Regex Tester', desc: 'Pattern on the first line (plain or /pattern/flags), sample text below. Shows up to 500 matches.' },
   { id: 'android', label: 'Android keystore generator', desc: 'Download a local shell script that creates a real release keystore without uploading it.' },
   { id: 'html', label: 'HTML Escape', desc: 'Escape or unescape common HTML entities locally.' },
   { id: 'time', label: 'Timestamp', desc: 'Convert Unix seconds, milliseconds or ISO dates.' },
   { id: 'env', label: 'Env Redactor', desc: 'Redact likely secret values before sharing .env text.' },
   { id: 'css', label: 'CSS Minifier', desc: 'Basic CSS minification; review output, especially calc() expressions.' },
-  { id: 'color', label: 'Color Converter', desc: 'Convert HEX and RGB colors to HEX, RGB and HSL.' },
+  { id: 'color', label: 'Color Converter', desc: 'Convert HEX (3/4/6/8 digits), rgb()/rgba() and hsl()/hsla() to HEX, RGB and HSL.' },
 ];
 
 export function DevTools() {
@@ -60,13 +61,18 @@ export function DevTools() {
     try { await navigator.clipboard.writeText(output); setCopied(true); setError(''); }
     catch { setError('Clipboard access unavailable. Select and copy the output manually.'); }
   };
+  // Blob-URL anchors do nothing inside the Android WebView, so saving goes through the platform layer (share sheet on Android).
+  const downloadScript = async () => {
+    try { const r = await platform.saveFile(new Blob([output], { type: 'text/x-shellscript' }), 'generate-android-keystore.sh'); if (r === 'saved') { setError(''); } }
+    catch (e) { setError(e instanceof Error ? `Could not save the script: ${e.message}` : 'Could not save the script. Copy the output instead.'); }
+  };
   const selectTool = (id: Tool) => { setActive(id); setInput(''); setOutput(''); setError(''); setCopied(false); };
   const placeholder = active === 'regex' ? 'Pattern on the first line, sample text below…'
     : active === 'jwt' ? 'Paste a JWT token…'
     : active === 'android' ? 'Optional note (not used in generated commands)…'
     : active === 'env' ? 'Paste .env text (likely secret values will be redacted)…'
     : active === 'time' ? 'Unix timestamp or ISO date…'
-    : active === 'color' ? 'HEX or rgb(r, g, b)…'
+    : active === 'color' ? 'HEX, rgb(r, g, b) or hsl(h, s%, l%)…'
     : active === 'css' ? 'Paste CSS…'
     : active === 'html' ? 'Paste HTML/text…' : 'Paste or type input…';
   return <section className="cl-devtools">
@@ -89,7 +95,7 @@ export function DevTools() {
       </div>
       {error && <div className="notice error" role="alert">{error}</div>}
       {copied && <div className="notice success" role="status">Copied to clipboard.</div>}
-      {output && <div className="cl-devtools-output"><div className="row between"><strong>Output</strong><div className="row"><button className="btn" onClick={() => void copyOutput()}>Copy</button>{active==='android'&&<button className="btn" onClick={()=>{const blob=new Blob([output],{type:'text/x-shellscript'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='generate-android-keystore.sh';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Download script</button>}</div></div><pre>{output}</pre></div>}
+      {output && <div className="cl-devtools-output"><div className="row between"><strong>Output</strong><div className="row"><button className="btn" onClick={() => void copyOutput()}>Copy</button>{active==='android'&&<button className="btn" onClick={()=>void downloadScript()}>Download script</button>}</div></div><pre>{output}</pre></div>}
     </div>
     <p className="muted small">No uploads or server calls. JWT signatures are not verified. The keystore script runs locally on your computer, prompts for passwords, and does not send key material to MonyGist.</p>
   </section>;

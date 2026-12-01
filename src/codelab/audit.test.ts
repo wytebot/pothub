@@ -14,4 +14,16 @@ describe('offline source audit', () => {
   it('audits a collection of workspace files', () => {
     expect(auditWorkspace({ 'a.js': 'TODO', 'b.js': 'ok' })).toHaveLength(1);
   });
+  it('only flags real plain-HTTP URLs, not https, localhost or XML namespaces', () => {
+    const rules = (src: string) => auditSource('a.ts', src).map(f => f.rule);
+    expect(rules('fetch("https://api.example.com/v1")')).not.toContain('insecure-http');
+    expect(rules('<svg xmlns="http://www.w3.org/2000/svg">')).not.toContain('insecure-http');
+    expect(rules('fetch("http://localhost:3000/x")')).not.toContain('insecure-http');
+    expect(rules('fetch("http://api.example.com/v1")')).toContain('insecure-http');
+  });
+  it('does not treat innerHTML comparisons as injection but catches += assignments', () => {
+    const rules = (src: string) => auditSource('a.ts', src).map(f => f.rule);
+    expect(rules('if (el.innerHTML == "") {}')).not.toContain('html-injection');
+    expect(rules('el.innerHTML += userInput')).toContain('html-injection');
+  });
 });
