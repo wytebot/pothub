@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
+const root=path.resolve(process.env.FORGE_SOURCE_DIR||'source');
+const url=new URL(process.env.FORGE_SOURCE_URL||'');
+if(url.protocol!=='https:'||url.username||url.password||['localhost','127.0.0.1'].includes(url.hostname)) throw new Error('Website wrapper requires an HTTPS URL without credentials or local hosts.');
+fs.mkdirSync(root,{recursive:true});
+const host=url.hostname.toLowerCase();
+const appId='com.monygist.wrapper.'+host.replace(/[^a-z0-9.]/g,'_');
+fs.mkdirSync(path.join(root,'src'),{recursive:true});
+fs.writeFileSync(path.join(root,'index.html'),`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111111"><title>${host}</title></head><body><main id="app">Opening ${host}…</main><script type="module" src="/src/main.js"></script></body></html>`);
+fs.writeFileSync(path.join(root,'src','main.js'),`import { App } from '@capacitor/app';\nconst destination=${JSON.stringify(url.href)};\nconst allowedHost=${JSON.stringify(host)};\nfunction navigateAppLink(raw){try{const next=new URL(raw);if(next.protocol==='https:'&&next.hostname===allowedHost){window.location.replace(next.href);return true;}}catch{}return false;}\nApp.addListener('appUrlOpen',event=>{if(event?.url)navigateAppLink(event.url);});\nApp.getLaunchUrl().then(launch=>{if(launch?.url&&navigateAppLink(launch.url))return;window.location.replace(destination);}).catch(()=>window.location.replace(destination));\n`);
+fs.writeFileSync(path.join(root,'package.json'),JSON.stringify({name:'forge-url-wrapper',version:'1.0.0',private:true,scripts:{build:'vite build'},dependencies:{'@capacitor/android':'^6.0.0','@capacitor/app':'^6.0.0','@capacitor/cli':'^6.0.0','@capacitor/core':'^6.0.0'},devDependencies:{vite:'^5.4.0'}},null,2));
+fs.writeFileSync(path.join(root,'capacitor.config.json'),JSON.stringify({appId,appName:host,webDir:'dist'},null,2));
+console.log('Generated offline Capacitor URL wrapper project for',url.origin,'with App Links URL routing.');
