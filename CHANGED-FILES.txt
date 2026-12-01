@@ -1,0 +1,35 @@
+PotHub 0.16.6 files changed from the 0.16.5 baseline
+
+ADDED AUDIT-0.16.6.md
+ADDED BILLING-V4-BLOCKER.md
+ADDED BUILD-VERIFICATION.txt
+ADDED MONYGIST-0.16.6-CHANGELOG.md
+ADDED VERCEL-ENVIRONMENT-VARIABLES-0.16.6.md
+ADDED scripts/check-native-dialogs.mjs
+ADDED src/pages/ConnectEverything.tsx
+ADDED src/repo/envImport.test.ts
+ADDED src/repo/envImport.ts
+MODIFIED CHANGED-FILES.txt
+MODIFIED CHANGES.md
+MODIFIED package.json
+MODIFIED sandbox/runner/images/node/pothub-check.sh
+MODIFIED server/src/crawl.test.ts
+MODIFIED server/src/crawl.ts
+MODIFIED server/src/search.test.ts
+MODIFIED server/src/search.ts
+MODIFIED src/App.tsx
+MODIFIED src/pages/Codelab.tsx
+MODIFIED src/pages/GithubBackend.tsx
+MODIFIED src/pages/Home.tsx
+MODIFIED src/pages/Storage.tsx
+MODIFIED src/pages/VercelBackend.tsx
+MODIFIED src/repo/AnalyzePanel.tsx
+MODIFIED src/repo/GithubTab.tsx
+MODIFIED src/repo/VercelTab.tsx
+MODIFIED src/repo/github.ts
+MODIFIED src/repo/sealedBox.test.ts
+MODIFIED src/repo/sealedBox.ts
+MODIFIED src/styles.css
+MODIFIED src/ui/ChatHistory.tsx
+MODIFIED src/ui/CloudSync.tsx
+MODIFIED src/ui/Dialog.tsx
