@@ -3,7 +3,7 @@ import { Icon } from '../ui/Icon';
 const launchers=[
  {href:'#/codelab',icon:'code',title:'CodeLab',desc:'Edit code, inspect repositories, stage and review changes.',tag:'Workspace'},
  {href:'#/deployments',icon:'play',title:'Deployments',desc:'Release history, build logs, diagnostics and AI log analysis.',tag:'Ship'},
- {href:'#/forge',icon:'download',title:'Android App Builder',desc:'Build APK/AAB, choose engines and prepare native integrations.',tag:'Build'},
+ {href:'#/forge',icon:'download',title:'Android App Builder',desc:'Select a repository, configure your app, and build APK/AAB.',tag:'Build'},
  {href:'#/github-backend',icon:'code',title:'GitHub Environment',desc:'Repository environments, secrets, variables and workflow settings.',tag:'Configure'},
  {href:'#/vercel-backend',icon:'globe',title:'Vercel Backend',desc:'Backend projects, environment and serverless configuration.',tag:'Configure'},
  {href:'#/providers',icon:'key',title:'AI Providers',desc:'Manage provider keys, models and your AI preferences.',tag:'AI'},

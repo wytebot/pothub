@@ -1,0 +1,13 @@
+Compared against the original uploaded ZIP.
+
+ADDED:
+ANDROID-BUILDS-NO-FORGE-CONFIG.md
+
+MODIFIED:
+package.json
+src/App.tsx
+src/pages/Deployments.tsx
+src/pages/ForgeBuild.tsx
+src/pages/Home.tsx
+
+DELETED: 323 files. See DELETED-FILES.txt.
