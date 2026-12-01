@@ -1,12 +1,5 @@
-Pothub 0.16.42 patch
-Changed files only:
-package.json
-src/pages/SiteTools.tsx
-src/pages/ForgeBuild.tsx
-src/pages/Codelab.tsx
-src/repo/androidBuild.ts
-server/src/index.ts
-.github/workflows/monygist-android-build.yml
-src/styles.css
-STUDIO-CODELAB-SITES-0.16.42.md
-No project files are deleted by this patch.
+Version 0.16.42 TypeScript build fixes
+
+Modified:
+- src/repo/androidBuild.ts: declare AndroidPermission union and add androidPermissions to AndroidBuildOptions.
+- src/pages/SiteTools.tsx: remove unused map index parameter.
