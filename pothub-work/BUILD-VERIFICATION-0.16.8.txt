@@ -1,0 +1,11 @@
+MonyGist 0.16.8 — verification results
+
+PASS: node scripts/check-native-dialogs.mjs
+PASS: node scripts/check-raw-imports.mjs
+PASS: Node strip-types tests server/src/search.test.ts + server/src/crawl.test.ts (16/16)
+PASS: TypeScript transpile syntax-only scan across 170 .ts/.tsx files (0 syntax diagnostics)
+BLOCKED: tsc --noEmit — TS2688 missing type definitions for vite/client (dependency install not available)
+BLOCKED: npm run build — stopped at same TypeScript dependency error; Vite production output not generated
+NOT RUN: complete Vitest suite, Android build, live deployment checks
+
+Deployment note: working source folder has no Git metadata/remotes. The ZIP cannot be pushed or deployment commit verified here.
