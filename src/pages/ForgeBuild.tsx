@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { platform } from '../platform';
-import { startAndroidBuild, findStartedBuild, listAndroidBuilds, buildArtifacts, downloadBuildFiles, hasWorkflowPermission, type AndroidBuildRun } from '../repo/androidBuild';
+import { startAndroidBuild, findStartedBuild, listAndroidBuilds, buildArtifacts, downloadBuildFiles, hasWorkflowPermission, type AndroidBuildRun, type AndroidPermission } from '../repo/androidBuild';
 import { useDraftAutosave } from '../hooks/useDraftAutosave';
 import { loadGithubToken, listRepos, readFile, getTree, type Repo } from '../repo/github';
 
@@ -16,7 +16,7 @@ const runLabel=(r:AndroidBuildRun)=>r.status==='completed'?(r.conclusion==='succ
 export function ForgeBuild(){
  const [tab,setTab]=useState<'repos'|'studio'|'history'>('repos');
  const [token,setToken]=useState('');const [repos,setRepos]=useState<Repo[]>([]);const [repoBusy,setRepoBusy]=useState(false);const [repoError,setRepoError]=useState('');const [repoSearch,setRepoSearch]=useState('');const [repoPickerOpen,setRepoPickerOpen]=useState(false);const [studioRepoSearch,setStudioRepoSearch]=useState('');const [selected,setSelected]=useState<Repo|null>(null);const [tree,setTree]=useState<string[]>([]);const [meta,setMeta]=useState<Metadata|null>(null);const [scanBusy,setScanBusy]=useState(false);const [scanError,setScanError]=useState('');const [iconUrl,setIconUrl]=useState('');
- const [draft,setDraft]=useDraftAutosave('monygist.draft.forge-studio.v3',{sourceUrl:'',ref:'',lastRepo:'',output:'both',buildType:'release',packageName:'',appName:'',versionName:'',versionCode:'',quality:[] as string[],permissions:[] as string[]});
+ const [draft,setDraft]=useDraftAutosave('monygist.draft.forge-studio.v3',{sourceUrl:'',ref:'',lastRepo:'',output:'both',buildType:'release',packageName:'',appName:'',versionName:'',versionCode:'',quality:[] as string[],permissions:[] as AndroidPermission[]});
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [started,setStarted]=useState<{repo:string;branch:string;workflowUrl:string}|null>(null);const [dlBusy,setDlBusy]=useState(0);const [dlMsg,setDlMsg]=useState('');const [dlError,setDlError]=useState('');const errorRef=useRef<HTMLDivElement|null>(null);const [runs,setRuns]=useState<AndroidBuildRun[]>([]);const [runsBusy,setRunsBusy]=useState(false);const [runsError,setRunsError]=useState('');
  useEffect(()=>{if(error)errorRef.current?.scrollIntoView({behavior:'smooth',block:'center'});},[error]);
  useEffect(()=>{void(async()=>{try{const t=await loadGithubToken();setToken(t);if(t)await loadRepos(t);}catch(e){setRepoError(e instanceof Error?e.message:'Could not load connected GitHub repositories.');}})();},[]);

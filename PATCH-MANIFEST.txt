@@ -1,5 +1,9 @@
-Version 0.16.42 TypeScript build fixes
+Pothub 0.16.42 TypeScript follow-up fix
 
-Modified:
-- src/repo/androidBuild.ts: declare AndroidPermission union and add androidPermissions to AndroidBuildOptions.
-- src/pages/SiteTools.tsx: remove unused map index parameter.
+Changed:
+- src/pages/ForgeBuild.tsx
+
+Fix:
+- Import AndroidPermission from src/repo/androidBuild.ts and type the persisted Studio permissions array as AndroidPermission[] rather than string[]. This makes the options passed to startAndroidBuild conform to AndroidBuildOptions.
+
+No files deleted. No other project files changed.
