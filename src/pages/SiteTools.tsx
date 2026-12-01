@@ -33,6 +33,8 @@ export function SiteTools() {
   const { url, label } = siteDraft; const setUrl = (url: string) => setSiteDraft(d => ({ ...d, url })); const setLabel = (label: string) => setSiteDraft(d => ({ ...d, label }));
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState('');
+  const [analysisSiteId, setAnalysisSiteId] = useState('');
+  const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const [tags, setTags] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [working, setWorking] = useState<Record<string, string>>({});
@@ -86,6 +88,7 @@ export function SiteTools() {
   function removeSite(site: Site) {
     setSites(s => s.filter(x => x.id !== site.id)); setReports(r => { const n = { ...r }; delete n[site.id]; return n; });
     if (openId === site.id) setOpenId('');
+    if (analysisSiteId === site.id) setAnalysisSiteId('');
     if (site.crawl) void request('/api/publishers/remove', { host: hostOf(site.url) }).catch(() => undefined);
   }
   async function copy(text: string, id: string) {
@@ -120,6 +123,7 @@ export function SiteTools() {
       const page = data.pages?.[0];
       if (!page || typeof page.url !== 'string' || typeof page.text !== 'string') throw new Error('No readable page content was returned.');
       setReports(r => ({ ...r, [site.id]: { ...page, siteLabel: site.label } }));
+      setAnalysisSiteId(site.id);
     } catch (e) {
       const m = message(e, 'Diagnosis failed.');
       if (/tag not found/i.test(m)) patch(site.id, { verified: false });
@@ -171,9 +175,32 @@ export function SiteTools() {
     </article>;
   };
 
+  const analysisSite = sites.find(site => site.id === analysisSiteId);
+  const analysisReport = analysisSite ? reports[analysisSite.id] : undefined;
+  const analysisChecks = analysisReport ? analyze(analysisReport) : [];
+  const analysisPassed = analysisChecks.filter(check => check.ok).length;
+  const analysisPercent = analysisChecks.length ? Math.round(analysisPassed / analysisChecks.length * 100) : 0;
+
   return <section className="page site-tool-page">
-    <header className="page-head"><div><h1>Configured websites</h1><p className="muted small">Add sites you own, verify them with a meta tag, allow MonyGist to crawl them, and run diagnosis. Tap the dots on a site for details. Sites are saved on this device only.</p></div></header>
-    <div className="panel stack">
+    <header className="page-head site-page-head"><div><h1>Configured websites</h1><p className="muted small">Monitor your websites, review diagnostics and track improvement signals.</p></div>
+      <div className="site-analysis-picker">
+        <button className="btn site-picker-trigger" aria-haspopup="listbox" aria-expanded={siteMenuOpen} onClick={() => setSiteMenuOpen(v => !v)}><Icon name="gauge" size={17}/>{analysisSite?.label || 'Select website analysis'}<Icon name="chevron-down" size={15}/></button>
+        {siteMenuOpen && <div className="site-picker-menu" role="listbox" aria-label="Choose a website analysis">{sites.map(site => <button key={site.id} role="option" aria-selected={analysisSiteId === site.id} className="site-picker-option" onClick={() => { setAnalysisSiteId(site.id); setSiteMenuOpen(false); }}>{site.label}<small>{reports[site.id] ? `${analyze(reports[site.id]).filter(c=>c.ok).length}/${analyze(reports[site.id]).length} signals passed` : 'No analysis yet'}</small></button>)}</div>}
+      </div>
+    </header>
+    {analysisSite && <section className="panel site-analysis-page stack">
+      <div className="row between wrap"><div><p className="eyebrow">WEBSITE ANALYSIS</p><h2>{analysisSite.label}</h2><a href={analysisSite.url} target="_blank" rel="noopener noreferrer">{analysisSite.url}</a></div><div className="row wrap"><button className="btn" onClick={() => setAnalysisSiteId('')}><Icon name="chevronLeft" size={16}/> Back to websites</button><button className="btn primary" disabled={!analysisSite.verified || !analysisSite.crawl || !!working[analysisSite.id]} onClick={() => void diagnose(analysisSite)}>{working[analysisSite.id] === 'diagnose' ? 'Analyzing…' : 'Refresh analysis'}</button></div></div>
+      {!analysisReport ? <div className="notice">No completed analysis for this website yet. Verify ownership, allow crawling, then run diagnosis.</div> : <>
+        <div className="site-analysis-overview">
+          <div className="site-score-ring" style={{background:`conic-gradient(#22c55e ${analysisPercent*3.6}deg, #e5a93d 0deg)`}}><div><strong>{analysisPercent}%</strong><small>Health signals</small></div></div>
+          <div className="site-score-copy"><h3>{analysisPercent >= 80 ? 'Strong foundation' : analysisPercent >= 50 ? 'Room to improve' : 'Needs attention'}</h3><p className="muted">{analysisPassed} of {analysisChecks.length} diagnostic signals passed · {analysisReport.text.length.toLocaleString()} characters analyzed.</p><div className="site-indicator-row"><span className="site-indicator good">{analysisPassed} passed</span><span className="site-indicator warn">{analysisChecks.length-analysisPassed} to review</span><span className="site-indicator neutral">Heuristic analysis</span></div></div>
+        </div>
+        <div className="site-analysis-grid"><article className="site-analytics-card"><h3>Signal performance</h3>{analysisChecks.map((check,index)=><div className="site-metric-bar" key={check.name}><div><span>{check.name}</span><strong>{check.ok ? 'Pass' : 'Review'}</strong></div><div className="diagnosis-bar"><span style={{width:check.ok?'100%':'28%',background:check.ok?'#22c55e':'#e5a93d'}}/></div></div>)}</article>
+          <article className="site-analytics-card"><h3>Analysis breakdown</h3><div className="site-breakdown"><div className="site-breakdown-donut" style={{background:`conic-gradient(#22c55e 0deg ${analysisPercent*3.6}deg, #e5a93d ${analysisPercent*3.6}deg 360deg)`}}><div><strong>{analysisChecks.length}</strong><small>signals</small></div></div><div className="site-breakdown-legend"><span><i className="good-dot"/> Passed <b>{analysisPassed}</b></span><span><i className="warn-dot"/> Review <b>{analysisChecks.length-analysisPassed}</b></span></div></div><p className="muted small">These indicators are diagnostic heuristics, not search ranking predictions.</p></article></div>
+        <article className="site-analytics-card"><h3>Detailed findings</h3><div className="site-findings">{analysisChecks.map(check=><details key={check.name}><summary><span className={`site-finding-icon ${check.ok?'ok':'review'}`}>{check.ok?'✓':'!'}</span><span>{check.name}</span><span className={`chip ${check.ok?'success':'warn'}`}>{check.ok?'Passed':'Review'}</span></summary><p>{check.detail}</p>{!check.ok&&<p className="muted">Recommendation: {check.recommendation}</p>}</details>)}</div></article>
+      </>}
+    </section>}
+    {!analysisSite && <div className="panel stack">
       <div className="row between wrap"><h2>Your websites ({sites.length}/{limit})</h2></div>
       <p className="muted small">{premium ? 'Premium: configure up to 5 websites.' : 'Free: configure 1 website. Premium unlocks up to 5 sites.'}</p>
       {!premium && <div className="notice site-upgrade"><p className="small muted"><strong>Need more websites?</strong> Premium manages several sites in one workspace. <a href="#/billing">View Premium</a></p></div>}
@@ -183,6 +210,6 @@ export function SiteTools() {
         <label>Website address<input className="field" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com" type="url" /></label>
         <label>Site name<input className="field" value={label} onChange={e => setLabel(e.target.value)} placeholder="My website" maxLength={80} /></label>
         <button className="btn primary" disabled={!addUrlValid} onClick={addSite}>Add website</button></div>}
-    </div>
+    </div>}
   </section>;
 }

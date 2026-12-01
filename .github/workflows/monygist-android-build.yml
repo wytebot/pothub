@@ -37,6 +37,10 @@ on:
         description: Comma-separated checks to run first (tests, lint)
         required: false
         type: string
+      android_permissions:
+        description: Comma-separated Android permissions selected in App Builder
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -51,6 +55,7 @@ jobs:
       VERSION_NAME: ${{ inputs.version_name }}
       VERSION_CODE: ${{ inputs.version_code }}
       CHECKS: ${{ inputs.checks }}
+      ANDROID_PERMISSIONS: ${{ inputs.android_permissions }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -167,6 +172,45 @@ jobs:
         if: steps.detect.outputs.type == 'react-native' || steps.detect.outputs.type == 'android'
         run: |
           if [ '${{ steps.detect.outputs.type }}' = 'react-native' ]; then echo "GRADLE_DIR=android" >> "$GITHUB_ENV"; else echo "GRADLE_DIR=${{ steps.detect.outputs.dir }}" >> "$GITHUB_ENV"; fi
+
+      - name: Apply selected Android permissions
+        if: env.ANDROID_PERMISSIONS != ''
+        run: |
+          python3 - <<'PYCODE'
+          import os, pathlib, xml.etree.ElementTree as ET
+          manifest = pathlib.Path(os.environ.get('GRADLE_DIR', 'android')) / 'app/src/main/AndroidManifest.xml'
+          if not manifest.exists():
+              print('::error::Selected Android permissions could not be applied: AndroidManifest.xml was not found.')
+              raise SystemExit(1)
+          android = '{http://schemas.android.com/apk/res/android}'
+          mapping = {
+            'notifications':['android.permission.POST_NOTIFICATIONS'],
+            'location':['android.permission.ACCESS_COARSE_LOCATION','android.permission.ACCESS_FINE_LOCATION'],
+            'camera':['android.permission.CAMERA'],
+            'microphone':['android.permission.RECORD_AUDIO'],
+            'contacts':['android.permission.READ_CONTACTS'],
+            'nearby_wifi':['android.permission.NEARBY_WIFI_DEVICES','android.permission.ACCESS_WIFI_STATE','android.permission.CHANGE_WIFI_STATE'],
+            'vibrate':['android.permission.VIBRATE'],
+          }
+          tree = ET.parse(manifest); root = tree.getroot()
+          existing = {node.get(android+'name') for node in root.findall('uses-permission')}
+          selected = {p.strip() for p in os.environ.get('ANDROID_PERMISSIONS','').split(',') if p.strip()}
+          for key in selected:
+              for name in mapping.get(key, []):
+                  full = name if name.startswith('android.permission.') else 'android.permission.' + name
+                  if full not in existing:
+                      ET.SubElement(root, 'uses-permission', {android+'name':full})
+          features = []
+          if 'camera' in selected: features.append('android.hardware.camera.any')
+          if 'microphone' in selected: features.append('android.hardware.microphone')
+          if 'location' in selected: features.append('android.hardware.location.gps')
+          for feature in features:
+              found = next((node for node in root.findall('uses-feature') if node.get(android+'name') == feature), None)
+              if found is None: ET.SubElement(root, 'uses-feature', {android+'name':feature, android+'required':'false'})
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          tree.write(manifest, encoding='utf-8', xml_declaration=True)
+          print('Applied selected Android manifest permissions:', ', '.join(sorted(selected)))
+          PYCODE
 
       - name: Apply version settings
         if: steps.detect.outputs.type != 'flutter'

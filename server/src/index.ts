@@ -38,7 +38,7 @@ createServer(async (req, res) => {
       if (!clientId || !callback) return send(503, { error: 'GitHub OAuth client ID and callback URL are required.' });
       if (!/^https:\/\//i.test(String(callback))) return send(503, { error: 'GITHUB_CALLBACK_URL must be the full https URL of /api/github/oauth/callback on the Pothub server.' });
       const state = makeGithubState(who.uid, url.searchParams.get('native') === '1');
-      const authUrl = new URL('https://github.com/login/oauth/authorize'); authUrl.searchParams.set('client_id', clientId); authUrl.searchParams.set('redirect_uri', callback); authUrl.searchParams.set('scope', 'repo'); authUrl.searchParams.set('state', state);
+      const authUrl = new URL('https://github.com/login/oauth/authorize'); authUrl.searchParams.set('client_id', clientId); authUrl.searchParams.set('redirect_uri', callback); authUrl.searchParams.set('scope', 'repo workflow delete_repo'); authUrl.searchParams.set('state', state);
       return send(200, { authUrl: authUrl.toString() });
     }
     if (url.pathname === '/api/github/oauth/callback' && req.method === 'GET') {

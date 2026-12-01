@@ -69,7 +69,7 @@ export async function startAndroidBuild(token: string, full: string, branch: str
   const ref = branch || (await github<Repo>(token, `/repos/${full}`)).default_branch;
   if (!/^[A-Za-z0-9_./-]{1,120}$/.test(ref) || ref.includes('..')) throw new Error('Invalid branch name.');
   const { changed } = await installAndroidWorkflow(token, full, ref);
-  const inputs: Record<string, string> = { output: o.output, build_type: o.buildType, app_name: (o.appName || '').slice(0, 80), app_id: o.appId || '', version_name: o.versionName || '', version_code: o.versionCode || '', checks: (o.checks || []).filter((c) => c === 'tests' || c === 'lint').join(',') };
+  const inputs: Record<string, string> = { output: o.output, build_type: o.buildType, app_name: (o.appName || '').slice(0, 80), app_id: o.appId || '', version_name: o.versionName || '', version_code: o.versionCode || '', checks: (o.checks || []).filter((c) => c === 'tests' || c === 'lint').join(','), android_permissions: (o.androidPermissions || []).filter((p) => ['notifications','location','camera','microphone','contacts','nearby_wifi','vibrate'].includes(p)).join(',') };
   const dispatchedAt = Date.now();
   // A brand-new workflow file can take a few seconds before GitHub lets it be started.
   let lastError: unknown;
