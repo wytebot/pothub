@@ -40,7 +40,7 @@ test('Codelab remote commands dispatch GitHub jobs and expose status/log control
   assert.match(codelabWorkflow, /actions\/upload-artifact@v4/);
   assert.match(codelabPage, /dispatchCodelabCommand/);
   assert.match(githubApi, /workflowRef=repo\.default_branch/);
-  assert.match(githubApi, /inputs:\{command:clean\}/);
+  assert.match(githubApi, /inputs:\{command:clean,engine_preset:enginePreset\}/);
   assert.match(codelabPage, /latestCodelabCommandRun/);
   assert.match(codelabPage, /cancelRemoteGithub/);
   assert.match(codelabPage, /retryRemoteGithub/);
