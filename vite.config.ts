@@ -53,5 +53,5 @@ export default defineConfig({
   resolve: { alias: SODIUM_CJS ? [{ find: /^libsodium-wrappers-sumo$/, replacement: SODIUM_CJS }] : [] },
   plugins: [react(), publicEnvGuard(), versioning()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __APP_VERSION__: JSON.stringify(APP_VERSION) },
-  test: { environment: 'node', exclude: ['**/node_modules/**', '**/dist/**', 'pothub-work/**', 'android/**'] },
+  test: { environment: 'node', exclude: ['**/node_modules/**', '**/dist/**', 'android/**'] },
 });
