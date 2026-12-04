@@ -158,7 +158,7 @@ Tag a GitHub repository with `@` and use explicit requests such as `set GitHub v
 
 ### Configured websites
 
-Everything for a site lives on one card: add the site, verify ownership with `<meta name="pothub-site-verification" content="pothub-…">` in the home page `<head>` (`/api/sites/verify-token`, `/api/sites/verify`), tick **Allow MonyGist to crawl this site**, then run diagnosis (`/api/sites/diagnose`, which re-checks the tag first). Ticking the box also shares short excerpts for citations through the API server (`/api/publishers/crawl`); unticking removes them. Backlink snippet, verification and results sit behind the dots button on each card. The old Backlink snippets, Website diagnosis, Diagnosis results and Crawl & citations pages were removed; their old links open Configured websites.
+Everything for a site lives on one card: add the site, verify ownership with `<meta name="pothub-site-verification" content="pothub-…" />` in the home page `<head>` (`/api/sites/verify-token`, `/api/sites/verify`), tick **Allow MonyGist to crawl this site**, then run diagnosis (`/api/sites/diagnose`, which re-checks the tag first). Ticking the box also shares short excerpts for citations through the API server (`/api/publishers/crawl`); unticking removes them. Backlink snippet, verification and results sit behind the dots button on each card. The old Backlink snippets, Website diagnosis, Diagnosis results and Crawl & citations pages were removed; their old links open Configured websites.
 
 ### Research crawling and citations
 

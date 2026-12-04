@@ -75,7 +75,8 @@ export function verificationToken(uid, host, key = secret()) {
   if (!key) return null;
   return 'pothub-' + createHmac('sha256', key).update(`site:${uid}:${hostKey(host)}`).digest('hex').slice(0, 32);
 }
-export const verificationTag = (token) => `<meta name="${META_NAME}" content="${token}">`;
+// Self-closed on purpose: XML-based templates (Blogger) reject a <meta> that is not terminated.
+export const verificationTag = (token) => `<meta name="${META_NAME}" content="${token}" />`;
 export function hasVerificationTag(html, token) {
   const head = String(html).split(/<\/head\s*>/i)[0] || '';
   for (const m of head.matchAll(/<meta\b[^>]*>/gi)) {
