@@ -46,8 +46,19 @@ on:
         required: false
         type: string
         default: '{}'
+      signing_endpoint:
+        description: MonyGist signing server address. Set by MonyGist together with signing_ticket; the release key never enters this repository.
+        required: false
+        type: string
+        default: ''
+      signing_ticket:
+        description: Short-lived, repository-bound ticket from MonyGist that lets the signing server sign this build.
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
+  id-token: write # lets the job prove its identity to the MonyGist signing server; no repository secret is needed
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -62,9 +73,11 @@ jobs:
       CHECKS: ${{ inputs.checks }}
       ANDROID_PERMISSIONS: ${{ inputs.android_permissions }}
       STUDIO_CONFIG: ${{ inputs.studio_config }}
+      SIGNING_ENDPOINT: ${{ inputs.signing_endpoint }}
+      SIGNING_TICKET: ${{ inputs.signing_ticket }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Detect project type
         id: detect
@@ -83,16 +96,22 @@ jobs:
 
       - name: Set up Node
         if: steps.detect.outputs.type == 'capacitor' || steps.detect.outputs.type == 'react-native'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '22'
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ steps.detect.outputs.java }}
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          # The legacy "tools" SDK package has been removed by Google.
+          # setup-android installs command-line tools itself; only request platform-tools.
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'yes'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Set up Flutter
         if: steps.detect.outputs.type == 'flutter'
         uses: subosito/flutter-action@v2
@@ -109,14 +128,21 @@ jobs:
         run: |
           set -e
           ks="$RUNNER_TEMP/release.jks"
-          if [ -n "$KS_B64" ] && [ -n "$KS_PASS_SECRET" ] && [ -n "$KS_ALIAS_SECRET" ]; then
-            echo "$KS_B64" | base64 -d > "$ks"
-            pass="$KS_PASS_SECRET"; alias="$KS_ALIAS_SECRET"; keypass="${KEY_PASS_SECRET:-$KS_PASS_SECRET}"
-            echo "SIGNING=your release key" >> "$GITHUB_ENV"
-          else
+          temp_key() {
             pass="$(openssl rand -hex 16)"; alias=monygist; keypass="$pass"
             keytool -genkeypair -keystore "$ks" -storepass "$pass" -keypass "$keypass" -alias "$alias" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=MonyGist Temporary Key, O=MonyGist, C=US" >/dev/null 2>&1
-            echo "SIGNING=a temporary key (installable for testing; add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD repository secrets to sign with your own key for Google Play)" >> "$GITHUB_ENV"
+          }
+          if [ -n "$SIGNING_TICKET" ] && [ -n "$SIGNING_ENDPOINT" ]; then
+            # Remote signing: build with a throw-away key; MonyGist's signing server replaces it with the release key afterwards.
+            temp_key
+            echo "SIGNING=your release key (applied by the MonyGist signing server after the build)" >> "$GITHUB_ENV"
+          elif [ -n "$KS_B64" ] && [ -n "$KS_PASS_SECRET" ] && [ -n "$KS_ALIAS_SECRET" ]; then
+            echo "$KS_B64" | base64 -d > "$ks"
+            pass="$KS_PASS_SECRET"; alias="$KS_ALIAS_SECRET"; keypass="${KEY_PASS_SECRET:-$KS_PASS_SECRET}"
+            echo "SIGNING=your release key (repository secrets)" >> "$GITHUB_ENV"
+          else
+            temp_key
+            echo "SIGNING=a temporary key (installable for testing, not for Google Play)" >> "$GITHUB_ENV"
           fi
           echo "::add-mask::$pass"; echo "::add-mask::$keypass"
           { echo "MG_KS_FILE=$ks"; echo "MG_KS_PASS=$pass"; echo "MG_KS_ALIAS=$alias"; echo "MG_KEY_PASS=$keypass"; } >> "$GITHUB_ENV"
@@ -671,8 +697,37 @@ jobs:
           fi
           ls -la out
 
+      - name: Sign with MonyGist (release key stays on the MonyGist server)
+        if: env.SIGNING_TICKET != '' && env.SIGNING_ENDPOINT != ''
+        env:
+          SIGN_TICKET: ${{ inputs.signing_ticket }}
+        run: |
+          set -uo pipefail
+          case "$SIGNING_ENDPOINT" in https://*) ;; *) echo "::error::The signing server address must be https."; exit 1 ;; esac
+          echo "::add-mask::$SIGN_TICKET"
+          [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || { echo "::error::This job cannot request an identity token (id-token permission missing)."; exit 1; }
+          oidc="$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=monygist-android-signing" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>process.stdout.write(JSON.parse(d).value||""))')"
+          [ -n "$oidc" ] || { echo "::error::Could not get a GitHub identity token for signing."; exit 1; }
+          echo "::add-mask::$oidc"
+          signed=0
+          for f in out/*.apk out/*.aab; do
+            [ -f "$f" ] || continue
+            kind="${f##*.}"
+            echo "Signing $f ..."
+            code="$(curl -sS --retry 2 --retry-all-errors -m 900 -o "$RUNNER_TEMP/signed.$kind" -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $oidc" -H "X-Signing-Ticket: $SIGN_TICKET" -H 'Content-Type: application/octet-stream' \
+              --data-binary @"$f" "${SIGNING_ENDPOINT%/}/api/android/sign?kind=$kind" || echo 000)"
+            if [ "$code" != "200" ]; then
+              echo "::error::The MonyGist signing server answered HTTP $code for $(basename "$f"): $(head -c 300 "$RUNNER_TEMP/signed.$kind" 2>/dev/null | tr -d '\n')"
+              exit 1
+            fi
+            mv "$RUNNER_TEMP/signed.$kind" "$f"; signed=$((signed+1))
+          done
+          [ "$signed" -gt 0 ] || { echo "::error::No APK or AAB was found to sign."; exit 1; }
+          echo "SIGNING=your release key (signed by the MonyGist signing server)" >> "$GITHUB_ENV"
+
       - name: Upload build files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: android-build
           path: out/*
@@ -681,7 +736,7 @@ jobs:
 
       - name: Upload Gradle reports (build failed)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: build-reports
           path: |
