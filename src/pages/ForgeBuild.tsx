@@ -6,13 +6,13 @@ import { loadGithubToken, listRepos, github, type Repo } from '../repo/github';
 import { DEFAULT_DRAFT, buildStudioConfig, configFingerprint, validateStudio, type StudioDraft, type CompatReport } from '../repo/studioConfig';
 import { ForgeStudio } from './ForgeStudio';
 import { BuildRunDetails } from '../repo/BuildRunDetails';
+import { runDuration, runLabel, runOutput, runType } from '../repo/buildPresentation';
 
 const placeholder=(s:string)=>s;
 /** Turns any text into a valid Android application id (lowercase segments that start with a letter). */
 const suggestPackage=(seed:string)=>{const segs=seed.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(x=>/^[a-z]/.test(x)?x:`app${x}`);const joined=segs.slice(0,4).join('.');return joined.includes('.')?`com.${joined}`.replace(/^com\.com\./,'com.'):`com.${joined||'myapp'}.app`;};
 const PACKAGE_RE=/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 const sleep=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
-const runLabel=(r:AndroidBuildRun)=>r.status==='completed'?(r.conclusion==='success'?'Succeeded':r.conclusion==='cancelled'?'Cancelled':'Failed'):r.status==='in_progress'?'Running':'Queued';
 /** Settings that belong to one repository; they are cleared when another repository is chosen. */
 const REPO_FIELDS:Partial<StudioDraft>={appName:'',packageName:'',launcherName:'',versionName:'',versionCode:'',minVersionCode:'',themeColor:'',backgroundColor:'',startUrl:'/',ref:'',ackCompat:false,lastBuild:null};
 export function ForgeBuild(){
@@ -57,6 +57,31 @@ export function ForgeBuild(){
  <nav className="forge-tabs" aria-label="Builder pages">{([['repos','Repositories'],['studio','Studio'],['history','Build History']] as const).map(([v,l])=><button key={v} className={`forge-tab ${tab===v?'active':''}`} onClick={()=>setTab(v)}>{l}</button>)}</nav>
  {tab==='repos'&&<div className="forge-repository-page"><div className="panel"><div className="forge-card-head"><h2>Your repositories</h2><p className="muted">Uses the GitHub account you already connected in Codelab. No separate GitHub connection is needed here.</p></div><div className="forge-repo-toolbar"><input value={repoSearch} onChange={e=>setRepoSearch(e.target.value)} placeholder="Search repositories…"/><button className="btn" onClick={()=>void loadRepos()} disabled={repoBusy}>{repoBusy?'Refreshing…':'Refresh'}</button></div>{!token&&<div className="notice">GitHub connection is missing. <a href="#/codelab">Connect GitHub in Codelab</a>, then return to App Builder.</div>}{repoError&&<div className="notice error">{repoError}</div>}{repoBusy&&<p className="muted">Loading repositories…</p>}<div className="forge-repo-grid">{filtered.map(r=><article className="forge-repo-card" key={r.id}><div><strong>{r.full_name}</strong><span className="muted small">{r.private?'Private':'Public'} · {r.default_branch||'default branch'}</span><p className="muted small">{r.description||placeholder('No repository description')}</p></div><button className="btn primary" onClick={()=>void openStudio(r)}>Inspect in Studio</button></article>)}</div>{token&&repos.length===0&&!repoBusy&&!repoError&&<p className="muted">No repositories found.</p>}</div></div>}
  {tab==='studio'&&<ForgeStudio token={token} repos={repos} selected={selected} onSelectRepo={openStudio} onNew={()=>setTab('repos')} draft={draft} setDraft={setDraft} busy={busy} error={error} errorRef={errorRef} onBuild={()=>void startBuild()} compat={compat} setCompat={setCompat}/>}
- {tab==='history'&&<div className="forge-history"><div className="panel"><h2>Build History</h2><p className="muted">{historyRepo?`Builds for ${historyRepo}`:'Choose a repository and start a build to see it here.'}</p>{started&&<div className="notice success"><b>Build started</b><p>Running on branch {started.branch}. It usually takes 5–15 minutes. This page updates by itself.</p><a className="btn" href={started.workflowUrl} target="_blank" rel="noreferrer">Open workflow on GitHub</a></div>}{dlMsg&&<div className="notice success" role="status">{dlMsg}</div>}{dlError&&<div className="notice error" role="alert">{dlError}</div>}</div><div className="panel"><div className="row between"><h3>Recent builds</h3><button className="btn" onClick={()=>void loadRuns()} disabled={runsBusy||!historyRepo}>{runsBusy?'Refreshing…':'Refresh'}</button></div>{runsError&&<div className="notice error" role="alert">{runsError}</div>}{!runsError&&!runsBusy&&!runs.length&&<p className="muted">No builds yet.</p>}{runs.map(r=><article className="forge-repo-card" key={r.id}><div><strong>{r.title}</strong><span className="muted small">{runLabel(r)} · {r.branch} · {new Date(r.createdAt).toLocaleString()}</span></div><div className="row wrap">{r.status==='completed'&&r.conclusion==='success'&&<button className="btn primary" onClick={()=>void getFiles(r)} disabled={dlBusy===r.id}>{dlBusy===r.id?'Downloading…':'Download APK / AAB'}</button>}<button className="btn" onClick={()=>setOpenRun(openRun===r.id?0:r.id)} aria-expanded={openRun===r.id}>{openRun===r.id?'Hide steps & logs':'Steps & logs'}</button><a className="btn" href={r.url} target="_blank" rel="noreferrer">Open on GitHub</a></div>{openRun===r.id&&<BuildRunDetails token={token} repo={historyRepo} run={r}/>}</article>)}</div></div>}
+ {tab==='history'&&<div className="forge-history">
+  <div className="forge-history-head">
+   <div><p className="eyebrow">ANDROID BUILD OPERATIONS</p><h2>Build Pipeline History <span className="forge-count">({runs.length})</span></h2><p className="muted">{historyRepo?`Build executions for ${historyRepo}`:'Choose a repository and start a build to see its pipeline history.'}</p></div>
+   <button className="btn" onClick={()=>void loadRuns()} disabled={runsBusy||!historyRepo}>{runsBusy?'Refreshing…':'Refresh history'}</button>
+  </div>
+  {started&&<div className="notice success"><b>Build dispatched</b><p>Running on {started.branch}. The pipeline will appear here as soon as GitHub registers the run.</p><a className="btn" href={started.workflowUrl} target="_blank" rel="noreferrer">Open workflow on GitHub</a></div>}
+  {runsError&&<div className="notice error" role="alert">{runsError}</div>}
+  {dlMsg&&<div className="notice success" role="status">{dlMsg}</div>}{dlError&&<div className="notice error" role="alert">{dlError}</div>}
+  {openRun!==0 ? <div className="forge-run-page">
+    <div className="forge-run-toolbar"><button className="btn" onClick={()=>setOpenRun(0)}>← All builds</button><a className="btn" href={runs.find(r=>r.id===openRun)?.url||'#'} target="_blank" rel="noreferrer">Open GitHub run</a><a className="btn" href={`https://github.com/${historyRepo}/releases`} target="_blank" rel="noreferrer">View releases</a></div>
+    {runs.filter(r=>r.id===openRun).map(r=><article className="forge-run-summary" key={r.id}>
+      <div className="forge-run-title"><div><p className="eyebrow">BUILD #{r.id}</p><h3>{r.title}</h3><p className="muted">{historyRepo} · <code>{r.branch}</code></p></div><span className={`forge-status ${r.status==='completed'?(r.conclusion==='success'?'success':'failure'):r.status==='in_progress'?'running':'pending'}`}>{runLabel(r)}</span></div>
+      <div className="forge-run-metrics"><div><small>Target</small><strong>Android {runOutput(r)}</strong></div><div><small>Build type</small><strong>{runType(r)}</strong></div><div><small>Duration</small><strong>{runDuration(r)}</strong></div><div><small>Started</small><strong>{new Date(r.startedAt||r.createdAt).toLocaleString()}</strong></div></div>
+      {r.status==='completed'&&r.conclusion==='success'&&<button className="btn primary" onClick={()=>void getFiles(r)} disabled={dlBusy===r.id}>{dlBusy===r.id?'Downloading artifacts…':'Download APK / AAB'}</button>}
+      <BuildRunDetails token={token} repo={historyRepo} run={r}/>
+    </article>)}
+   </div> : <div className="forge-pipeline-list">
+    {runsBusy&&!runs.length&&<div className="panel muted">Loading build pipeline history…</div>}
+    {!runsBusy&&!runs.length&&!runsError&&<div className="panel forge-empty"><h3>No build executions yet</h3><p className="muted">Your Android build runs will appear here after you launch a build from Studio.</p><button className="btn primary" onClick={()=>setTab('studio')}>Configure a build</button></div>}
+    {runs.map(r=><article className="forge-pipeline-card" key={r.id} onClick={()=>setOpenRun(r.id)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpenRun(r.id);}}}>
+      <div className="forge-pipeline-top"><div className="forge-build-ident"><span className="forge-build-mark">⌘</span><div><strong>Build #{r.id}</strong><small>{new Date(r.createdAt).toLocaleString()}</small></div></div><span className={`forge-status ${r.status==='completed'?(r.conclusion==='success'?'success':'failure'):r.status==='in_progress'?'running':'pending'}`}>{runLabel(r)}</span></div>
+      <h3>{r.title}</h3><div className="forge-build-repo"><strong>{historyRepo}</strong><span>·</span><code>{r.branch}</code></div>
+      <div className="forge-pipeline-bottom"><span><i className="forge-pipeline-dot"/> Android · {runOutput(r)} · {runType(r)}</span><span>{runDuration(r)}</span><span className="forge-view-run">View pipeline →</span></div>
+    </article>)}
+   </div>}
+ </div>}
  </section>;
 }
