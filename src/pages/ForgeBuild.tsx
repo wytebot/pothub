@@ -47,6 +47,7 @@ export function ForgeBuild(){
    if(!(await hasWorkflowPermission(token)))throw new Error('Your GitHub connection does not have the "workflow" permission that builds need. In Codelab, disconnect GitHub, connect it again and accept the permission.');
    const branch=draft.ref.trim()||selected.default_branch||'main';
    const s=await startAndroidBuild(token,selected.full_name,branch,{output:draft.output as 'apk'|'aab'|'both',buildType:draft.buildType as 'release'|'debug',appName:draft.appName.trim(),appId:pkg,versionName:draft.versionName.trim(),versionCode:vc,checks:draft.quality,androidPermissions:draft.permissions,studioConfig:buildStudioConfig(draft)});
+   if(s.signingNote)setDlMsg(s.signingNote);
    let sha='';try{sha=(await github<{sha:string}>(token,`/repos/${selected.full_name}/commits/${encodeURIComponent(s.branch)}`)).sha;}catch{/* status chips fall back to "build required" */}
    setStarted({repo:selected.full_name,branch:s.branch,workflowUrl:s.workflowUrl});setDraft(d=>({...d,lastRepo:selected.full_name,lastBuild:{sha,cfg:configFingerprint(d),at:Date.now()}}));setTab('history');
    for(let i=0;i<8;i++){await sleep(2500);try{const r=await findStartedBuild(token,selected.full_name,s.branch,s.dispatchedAt);if(r){setRuns(await listAndroidBuilds(token,selected.full_name));break;}}catch{/* history refresh will retry */}}
