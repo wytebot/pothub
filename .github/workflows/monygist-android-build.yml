@@ -219,6 +219,11 @@ jobs:
           fi
           if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
+          # Copy google-services.json, notification icons and the GitHub OAuth callback into the generated android/ project
+          # (android/ is not committed, so this has to happen on every build).
+          if [ -f scripts/android-sync.mjs ]; then
+            node scripts/android-sync.mjs || echo "::warning::scripts/android-sync.mjs did not finish. The app may be missing google-services.json, notification icons or the GitHub sign-in callback."
+          fi
           echo "GRADLE_DIR=android" >> "$GITHUB_ENV"
 
       - name: Prepare React Native / native Gradle project
@@ -673,6 +678,17 @@ jobs:
           path: out/*
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Gradle reports (build failed)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            ${{ env.GRADLE_DIR || 'android' }}/app/build/reports/**
+            ${{ env.GRADLE_DIR || 'android' }}/build/reports/**
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Summary
         if: always()

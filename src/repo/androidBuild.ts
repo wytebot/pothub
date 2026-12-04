@@ -1,7 +1,7 @@
 // Android builds that run inside the user's OWN GitHub repository with the GitHub account they already connected.
 // No backend settings are needed: MonyGist commits a workflow file, starts it, follows the run and downloads the APK/AAB.
 import { unzipSync } from 'fflate';
-import { github, from64, type Repo, type Run } from './github';
+import { github, from64, runJobs, jobLog, type Repo, type Run, type Job } from './github';
 import workflowTemplate from '../../.github/workflows/monygist-android-build.yml?raw';
 
 export const ANDROID_WORKFLOW_FILE = 'monygist-android-build.yml';
@@ -116,3 +116,29 @@ export async function downloadBuildFiles(token: string, full: string, artifactId
   return out;
 }
 export type { Run };
+
+
+/** Jobs and steps of one build run, as GitHub reports them. */
+export const buildRunJobs = (token: string, full: string, runId: number): Promise<Job[]> => runJobs(token, full, runId);
+
+/** Makes a GitHub Actions log readable: no timestamps, groups shown as headings, errors marked. */
+export function cleanActionsLog(raw: string): string {
+  return raw.split(/\r?\n/).map((l) => l.replace(/^\uFEFF?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, ''))
+    .filter((l) => !/^##\[endgroup\]/.test(l))
+    .map((l) => l.replace(/^##\[group\]/, '▶ ').replace(/^##\[error\]/, 'ERROR: ').replace(/^##\[warning\]/, 'WARNING: '))
+    .join('\n');
+}
+
+/** The full log of a run (every job). Falls back to the step list when GitHub will not hand the log to the browser (for example while the run is still queued). */
+export async function buildRunLog(token: string, full: string, runId: number, jobs?: Job[]): Promise<{ text: string; complete: boolean }> {
+  const list = jobs ?? await runJobs(token, full, runId);
+  const parts: string[] = []; let complete = true;
+  for (const j of list) {
+    try { parts.push(`##### Job: ${j.name} #####\n${cleanActionsLog(await jobLog(token, full, j.id))}`); }
+    catch {
+      complete = false;
+      parts.push(`##### Job: ${j.name} (${j.conclusion || j.status}) #####\n` + (j.steps.map((s) => `${s.number}. ${s.name} — ${s.conclusion || s.status}`).join('\n') || 'No steps reported yet.') + '\n(The full text log is not available yet. It appears once the job is running or finished. Use "Open on GitHub" for the raw log.)');
+    }
+  }
+  return { text: parts.join('\n\n') || 'No jobs have started yet.', complete };
+}

@@ -1345,3 +1345,26 @@ button, .btn, .nav-link, .icon-btn, .select-btn { touch-action: manipulation; }
 
 /* Neutral auth-restoration surface prevents a transient Home-page flash before restoring the requested route. */
 .app-startup{min-height:100dvh}.app-startup .main{display:grid;place-items:center}.startup-status{display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--muted,#888)}.startup-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--panel,#222);color:var(--text,#fff);font-weight:800;font-size:22px}.startup-status p{margin:0;font-size:14px}
+
+/* App Builder: the page menu (Repositories / Studio / Build History) and the Build APK button scroll with the page instead of floating over it. */
+.forge-tabs, .forge-page .forge-tabs { position: static; top: auto; z-index: auto; }
+.forge-build-dock, .forge-page .forge-build-dock { position: static; bottom: auto; z-index: auto; backdrop-filter: none; box-shadow: none; margin-top: 12px; }
+.forge-page { padding-bottom: 24px; }
+
+/* Build run details: steps and logs */
+.br-details { margin-top: 10px; display: grid; gap: 10px; width: 100%; }
+.br-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface2, var(--surface)); padding: 12px; display: grid; gap: 8px; min-width: 0; }
+.br-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.br-head h4 { margin: 0; font-size: .95rem; }
+.br-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.br-actions .btn { padding: 6px 10px; font-size: .82rem; }
+.br-job { font-weight: 600; font-size: .88rem; margin: 4px 0 2px; overflow-wrap: anywhere; }
+.br-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.br-step { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; align-items: center; gap: 8px; font-size: .86rem; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.03); }
+.br-step.failure { background: rgba(255,82,82,.12); color: #ff8a80; }
+.br-step.success .br-ico { color: #46c58c; }
+.br-step.running .br-ico { color: #f3d98b; }
+.br-step.skipped, .br-step.pending { opacity: .55; }
+.br-step small { color: var(--muted); }
+.br-log-box .lv { max-height: 55vh; }
+.br-note { color: var(--muted); font-size: .8rem; margin: 0; }

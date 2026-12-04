@@ -36,7 +36,7 @@ export function buildSteps(lines: LogLine[], state: string): BuildStep[] {
   return steps;
 }
 
-const ERR_LINE = /error TS\d+|\berror\b.*:|^Error\b|npm (?:ERR!|error)|Failed to compile|Module not found|Cannot find module|Could not resolve|SyntaxError|ReferenceError|TypeError|exited with \d+|\[vite[^\]]*\].*(?:error|failed)|ELIFECYCLE|ERESOLVE|Build failed|✘|✕/i;
+const ERR_LINE = /##\[error\]|Execution failed for task|FAILURE: Build failed|What went wrong|error TS\d+|\berror\b.*:|^Error\b|npm (?:ERR!|error)|Failed to compile|Module not found|Cannot find module|Could not resolve|SyntaxError|ReferenceError|TypeError|exited with \d+|\[vite[^\]]*\].*(?:error|failed)|ELIFECYCLE|ERESOLVE|Build failed|✘|✕/i;
 const NOISE = /npm warn|deprecated|^\s*$|up to date|looking for funding|npm fund|audit/i;
 const PATH = /(?:^|[\s("'`])((?:\.{0,2}\/)?(?:[\w@.\-]+\/)*[\w@.\-]+\.(?:tsx?|jsx?|mjs|cjs|json|css|scss|html|vue|svelte|py|go|rs|ya?ml|toml|md))(?=[:(\s"'`)]|$)/g;
 
