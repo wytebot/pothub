@@ -11,6 +11,7 @@ import { fileQuotaStatus, consumeFileQuota } from './fileQuota';
 import { consumeAnalysisQuota } from './analysisQuota';
 import { fixQuotaStatus, reserveFix, refundFix, confirmFix, FREE_FIX_LIMIT } from './fixQuota';
 import { registerPushToken, removePushToken } from './push';
+import { accountAllowed, handleSign, makeTicket, validRepository, signingKeystore } from './androidSigning';
 
 const env = process.env; const PORT = Number(env.PORT ?? 8787); const ORIGIN = (env.APP_ORIGIN ?? '').replace(/\/$/, '');
 const ORIGINS = new Set([ORIGIN, 'https://localhost', 'capacitor://localhost', ...String(env.EXTRA_ORIGINS ?? '').split(',').map((x) => x.trim().replace(/\/$/, '')).filter(Boolean)].filter(Boolean));
@@ -182,6 +183,16 @@ createServer(async (req, res) => {
       const query = typeof body.query === 'string' ? body.query.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
       return send(200, await crawlSites(urls, { query, depth: body.depth === 1 ? 1 : 2, maxPages: 11 }));
     }
+    if (url.pathname === '/api/android/ticket' && req.method === 'POST') {
+      const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in to sign Android builds.' });
+      if (!signingKeystore(env)) return send(503, { error: 'Release signing is not configured on the server.' });
+      const allowed = accountAllowed(who); if (!allowed.ok) return send(403, { error: allowed.error });
+      if (await rateLimited(`android-ticket:${who.uid}`, 6)) return send(429, { error: 'Too many signing requests. Wait a minute.' });
+      const body = JSON.parse((await raw(req, 2_000)).toString('utf8') || '{}') as { repository?: unknown };
+      if (!validRepository(body.repository)) return send(400, { error: 'A repository like owner/name is required.' });
+      return send(200, makeTicket(who.uid, body.repository));
+    }
+    if (url.pathname === '/api/android/sign' && req.method === 'POST') return handleSign(req, res, send);
     if (url.pathname === '/api/push/register' && req.method === 'POST') {
       const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in to enable remote notifications.' });
       const body = JSON.parse((await raw(req, 4_000)).toString('utf8') || '{}') as { token?: unknown; platform?: unknown };

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/start.ts",
-    "test": "tsx --test src/search.test.ts src/crawl.test.ts src/fileQuota.test.ts src/fixQuota.test.ts",
+    "test": "tsx --test src/search.test.ts src/crawl.test.ts src/fileQuota.test.ts src/fixQuota.test.ts src/androidSigning.test.ts",
     "typecheck": "tsc --noEmit",
     "worker": "tsx src/worker.ts"
   },
