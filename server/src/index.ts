@@ -6,7 +6,7 @@ import { ddgSearch, parseFresh } from './search';
 import { crawlSites } from './crawl';
 import { publishCrawl, searchPublisherIndex, removePublisher } from './publisherIndex';
 import { cancelJob, jobView, startJob, validate } from './jobs';
-import { billingConfig, billingStatus, handleWebhook, startCheckout, verifyCheckout, createPremiumRecoveryCode, claimPremiumRecoveryCode } from './billing';
+import { billingConfig, billingStatus, handleWebhook, startCheckout, authorizeCheckout, verifyCheckout, createPremiumRecoveryCode, claimPremiumRecoveryCode } from './billing';
 import { fileQuotaStatus, consumeFileQuota } from './fileQuota';
 import { consumeAnalysisQuota } from './analysisQuota';
 import { fixQuotaStatus, reserveFix, refundFix, confirmFix, FREE_FIX_LIMIT } from './fixQuota';
@@ -118,7 +118,7 @@ createServer(async (req, res) => {
     if (url.pathname === '/api/billing/checkout' && req.method === 'POST') {
       const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in again to purchase Premium.' });
       if (await rateLimited(`billing-checkout:${who.uid}`, 4)) return send(429, { error: 'Too many checkout attempts. Wait a minute and retry.' });
-      try { const body = JSON.parse((await raw(req, 2_000)).toString('utf8') || '{}') as { unit?: unknown; count?: unknown }; return send(200, await startCheckout(who, body)); } catch (e) { return send(400, { error: e instanceof Error ? e.message : 'Checkout could not be started.' }); }
+      try { const body = JSON.parse((await raw(req, 12_000)).toString('utf8') || '{}') as { unit?: unknown; count?: unknown; card?: unknown; customer?: unknown }; return send(200, await startCheckout(who, body)); } catch (e) { return send(400, { error: e instanceof Error ? e.message : 'Checkout could not be started.' }); }
     }
     if (url.pathname === '/api/billing/recovery/create' && req.method === 'POST') {
       const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in to generate a Premium transfer code.' });
@@ -130,10 +130,15 @@ createServer(async (req, res) => {
       if (await rateLimited(`billing-recovery-claim:${who.uid}`, 5)) return send(429, { error: 'Too many transfer attempts. Wait and retry.' });
       try { const body=JSON.parse((await raw(req, 2_000)).toString('utf8')||'{}') as {code?:unknown}; return send(200, await claimPremiumRecoveryCode(who,body.code)); } catch (e) { return send(400, { error: e instanceof Error ? e.message : 'Transfer code could not be claimed.' }); }
     }
+    if (url.pathname === '/api/billing/authorize' && req.method === 'POST') {
+      const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in again to authorize payment.' });
+      if (await rateLimited(`billing-authorize:${who.uid}`, 8)) return send(429, { error: 'Too many authorization attempts. Wait and retry.' });
+      try { const body=JSON.parse((await raw(req, 4_000)).toString('utf8')||'{}'); return send(200, await authorizeCheckout(who,body)); } catch(e) { return send(400,{error:e instanceof Error?e.message:'Payment authorization failed.'}); }
+    }
     if (url.pathname === '/api/billing/verify' && req.method === 'POST') {
       const who = await verifyIdToken(req.headers.authorization); if (!who) return send(401, { error: 'Sign in again to verify payment.' });
       if (await rateLimited(`billing-verify:${who.uid}`, 10)) return send(429, { error: 'Too many verification attempts. Wait and retry.' });
-      try { const body = JSON.parse((await raw(req, 4_000)).toString('utf8') || '{}') as { transactionId?: unknown; txRef?: unknown }; return send(200, await verifyCheckout(who, body)); }
+      try { const body = JSON.parse((await raw(req, 4_000)).toString('utf8') || '{}') as { chargeId?: unknown; reference?: unknown; transactionId?: unknown; txRef?: unknown }; return send(200, await verifyCheckout(who, body)); }
       catch (e) { return send(400, { error: e instanceof Error ? e.message : 'Payment verification failed.' }); }
     }
     if (url.pathname === '/api/search' && req.method === 'GET') {
