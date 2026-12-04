@@ -38,6 +38,9 @@ async function call<T>(base: string, path: string, body: unknown, timeoutMs: num
   return data;
 }
 
+/** Public https address of the MonyGist API server, or empty when none is configured. */
+export const apiServerUrl = (): string => (API && /^https:\/\//.test(API) ? API : '');
+
 /** Calls the MonyGist API server (search, crawl, background jobs, billing). */
 export async function request<T>(path: string, body?: unknown, timeoutMs = 15_000): Promise<T> {
   if (!API) throw new Error('The secure MonyGist service is not configured. Contact the app administrator.');
