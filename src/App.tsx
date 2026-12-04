@@ -51,7 +51,7 @@ const searchEntries: Array<{path:string;label:string;icon:string;description:str
   { path: '/', label: 'Dashboard', icon: 'home', description: 'Workspace overview and shortcuts', keywords: 'home workspace dashboard overview' },
   { path: '/codelab', label: 'CodeLab', icon: 'code', description: 'Edit repositories, review files, run local developer tools', keywords: 'github repository code editor edit commit branch pull request files terminal sandbox remote shell npm pkg install termux-style cli engines audit check preview branch create pull requests security review sandbox runner repository settings' },
   { path: '/deployments', label: 'Deployments & logs', icon: 'play', description: 'GitHub and Vercel deployment history, build steps, logs and AI analysis', keywords: 'deploy deployment build logs failure debug ai repair artifacts actions vercel github github actions vercel deployments logs analysis artifacts repair' },
-  { path: '/forge', label: 'Android App Builder', icon: 'download', description: 'Build APK or AAB from a repository you select using your connected GitHub account', keywords: 'android apk aab app builder build capacitor flutter react native signing build output quality checklist native capabilities quality preferences engines output formats' },
+  { path: '/forge', label: 'Android App Builder', icon: 'download', description: 'Build a Capacitor Android APK from a repository you select using your connected GitHub account', keywords: 'android apk app builder build capacitor signing build output quality checklist native capabilities quality preferences engines output formats' },
   { path: '/developer-tools', label: 'Developer Tools', icon: 'code', description: '50 local utilities and AI-powered developer tools with IndexedDB history', keywords: 'base64 jwt keystore generator encoding decoding crypto json csv regex hash hmac aes uuid sql css html color timestamp developer tool' },
   { path: '/github-backend', label: 'GitHub Environment', icon: 'code', description: 'Repository secrets, variables and environment settings', keywords: 'github environment secret variable configuration' },
   { path: '/vercel-backend', label: 'Vercel Backend', icon: 'globe', description: 'Serverless backend projects and environment variables', keywords: 'vercel backend serverless api env secrets' },
@@ -98,7 +98,7 @@ function AppInner() {
   const routePath = path.split('?')[0].startsWith('/sites/') ? '/sites' : path.split('?')[0].startsWith('/developer-tools/') ? '/developer-tools' : path.split('?')[0]; // the old backlink, diagnosis and crawl pages now live inside Configured websites
   const requestedRoute: Route = all.find((r) => r.path === routePath) ?? (path.startsWith('/legal/') ? { path: '/legal', label: 'Legal documents', el: <Legal id={path.slice(7)} /> } : primary[0]);
   const guestAccessible = new Set(['/', '/providers', '/developer-tools', '/legal', '/privacy', '/terms', '/support', '/about']);
-  const route: Route = !me && !guestAccessible.has(requestedRoute.path) ? primary[0] : requestedRoute;
+  const route: Route = me === null && !guestAccessible.has(requestedRoute.path) ? primary[0] : requestedRoute;
 
   useEffect(() => setDrawer(false), [path]);
   useEffect(() => { const installedEvt = () => setInstalled(true); const before = (e: Event) => { e.preventDefault(); setInstallPrompt(e as Event & { prompt?: () => Promise<void>; userChoice?: Promise<{ outcome: string }> }); }; window.addEventListener('appinstalled', installedEvt); window.addEventListener('beforeinstallprompt', before); return () => { window.removeEventListener('appinstalled', installedEvt); window.removeEventListener('beforeinstallprompt', before); }; }, []);
@@ -143,11 +143,11 @@ function AppInner() {
         </div>}
       </nav>
       <main className="main" id="main"
-        onTouchStart={(e) => { const t=e.touches[0]; pullStart.current={y:t.clientY,x:t.clientX,eligible:e.currentTarget.scrollTop<=2,tracking:false}; }}
-        onTouchMove={(e) => { const t=pullStart.current; if(!t?.eligible || pullBusy.current)return; const p=e.touches[0]; const dy=p.clientY-t.y, dx=p.clientX-t.x; if(!t.tracking){ if(Math.abs(dx)>Math.abs(dy)*1.15 || dy<0){t.eligible=false;return;} if(dy>12)t.tracking=true; } if(t.tracking)setPull(Math.max(0,Math.min(140,dy))); }}
-        onTouchEnd={() => { const shouldRefresh=!!pullStart.current?.tracking && pull>=112; setPull(0); pullStart.current=null; if(shouldRefresh&&!pullBusy.current){pullBusy.current=true; window.location.reload();} }}
+        onTouchStart={(e) => { const t=e.touches[0]; const atTop=e.currentTarget.scrollTop<=0 && window.scrollY<=0; pullStart.current={y:t.clientY,x:t.clientX,eligible:atTop && t.clientY<120,tracking:false}; }}
+        onTouchMove={(e) => { const t=pullStart.current; if(!t?.eligible || pullBusy.current)return; const p=e.touches[0]; const dy=p.clientY-t.y, dx=p.clientX-t.x; if(!t.tracking){ if(Math.abs(dx)>Math.abs(dy)*1.1 || dy<0){t.eligible=false;return;} if(dy>=28)t.tracking=true; } if(t.tracking)setPull(Math.max(0,Math.min(190,dy))); }}
+        onTouchEnd={() => { const shouldRefresh=!!pullStart.current?.tracking && pull>=158; setPull(0); pullStart.current=null; if(shouldRefresh&&!pullBusy.current){pullBusy.current=true; window.location.reload();} }}
         onTouchCancel={() => { setPull(0); pullStart.current=null; }}>
-        {pull > 10 && <div className="ptr" style={{ height: pull / 2 }}>{pull >= 112 ? 'Release to refresh' : 'Pull to refresh'}</div>}
+        {pull > 20 && <div className="ptr" style={{ height: pull / 2 }}>{pull >= 158 ? 'Release to refresh' : 'Pull farther to refresh'}</div>}
         <OfflineBanner />
         {update && <div className="notice" role="status">A new version of MonyGist is ready. <button className="btn" onClick={() => void applyUpdate(update)}>Update now</button></div>}
         {low && <div className="notice warn" role="alert">Device storage is almost full. <a href="#/storage">Review storage</a> and export projects you want to keep.</div>}
