@@ -81,21 +81,21 @@ export function Codelab() {
       if(access.full_name.toLowerCase()!==repo.full_name.toLowerCase())throw new Error('GitHub repository identity changed. Re-select the repository before committing.');
       if(access.permissions&&access.permissions.push===false)throw new Error(`Your GitHub connection has read-only access to ${repo.full_name}. Reconnect GitHub and grant repository Contents write access.`);
       const refPath=`/repos/${repo.full_name}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`;
-      let head;
+      let head: { object: { sha: string } };
       try{head=await github<{object:{sha:string}}>(token,refPath);}catch(refError){if(refError instanceof Error&&/404/.test(refError.message))throw new Error(`Branch “${branch}” was not found or is inaccessible in ${repo.full_name}. Refresh branches, confirm the branch still exists, and reconnect GitHub if repository access changed. No staged files were committed.`);throw refError;}
       const totalChunks=Math.ceil(pending.length/20);
       for(let offset=0;offset<pending.length;offset+=20){
         const chunk=pending.slice(offset,offset+20);const chunkNo=Math.floor(offset/20)+1;
         setNotice(`Creating commit ${chunkNo} of ${totalChunks} · ${chunk.length} files (${offset+1}–${offset+chunk.length} of ${pending.length})…`);
         const parent=head.object.sha;
-        const base=await github<{tree:{sha:string}}>(token,`/repos/${repo.full_name}/git/commits/${parent}`);
+        const base: { tree: { sha: string } } = await github<{tree:{sha:string}}>(token,`/repos/${repo.full_name}/git/commits/${parent}`);
         const entries=await Promise.all(chunk.map(async item=>item.content===null
           ?{path:item.path,mode:(tree.find(x=>x.path===item.path)?.mode||'100644'),type:'blob' as const,sha:null}
           :{path:item.path,mode:(tree.find(x=>x.path===item.path)?.mode||'100644'),type:'blob' as const,sha:(await github<{sha:string}>(token,`/repos/${repo.full_name}/git/blobs`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:item.content,encoding:item.binary?'base64':'utf-8'})})).sha}));
-        const nextTree=await github<{sha:string}>(token,`/repos/${repo.full_name}/git/trees`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base_tree:base.tree.sha,tree:entries})});
+        const nextTree: { sha: string } = await github<{sha:string}>(token,`/repos/${repo.full_name}/git/trees`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base_tree:base.tree.sha,tree:entries})});
         const chunkMap=Object.fromEntries(chunk.map(item=>[item.path,item]));
         const message=`${autoMessageFor(chunkMap)} (chunk ${chunkNo}/${totalChunks})`;
-        const nextCommit=await github<{sha:string}>(token,`/repos/${repo.full_name}/git/commits`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,tree:nextTree.sha,parents:[parent]})});
+        const nextCommit: { sha: string } = await github<{sha:string}>(token,`/repos/${repo.full_name}/git/commits`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,tree:nextTree.sha,parents:[parent]})});
         try {
           await github(token,refPath,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha:nextCommit.sha,force:false})});
         } catch (updateError) {

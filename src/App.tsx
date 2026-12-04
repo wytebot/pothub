@@ -87,7 +87,6 @@ function AppInner() {
   const searchButton = useRef<HTMLButtonElement>(null);
   const [more, setMore] = useState(() => { try { return localStorage.getItem('ui.more') === '1'; } catch { return false; } });
   const [low, setLow] = useState(false);
-  const [refresh, setRefresh] = useState(0);
   const [pull, setPull] = useState(0);
   const pullStart = useRef<{ y: number; x: number; eligible: boolean; tracking: boolean } | null>(null);
   const pullBusy = useRef(false);
@@ -152,7 +151,7 @@ function AppInner() {
         <OfflineBanner />
         {update && <div className="notice" role="status">A new version of MonyGist is ready. <button className="btn" onClick={() => void applyUpdate(update)}>Update now</button></div>}
         {low && <div className="notice warn" role="alert">Device storage is almost full. <a href="#/storage">Review storage</a> and export projects you want to keep.</div>}
-        <div key={`${route.path}:${refresh}`} className="route">{route.path === '/codelab' ? null : route.el}{!me && route.path === '/' && <PublicExplore onSignIn={() => { void signInWithGoogle(); }} />}</div>
+        <div key={route.path} className="route">{route.path === '/codelab' ? null : route.el}{!me && route.path === '/' && <PublicExplore onSignIn={() => { void signInWithGoogle(); }} />}</div>
         <div className={`codelab-session${route.path === '/codelab' ? ' visible' : ''}`} aria-hidden={route.path !== '/codelab'}><Codelab /></div>
       </main>
     </div>

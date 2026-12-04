@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { getTree, readFile, github, commitFiles, listGithubRepoSecrets, type Repo } from '../repo/github';
 import {
-  PERMISSIONS, FEATURES, PLUGINS, BRIDGE_ORDER, LINK_PRESETS, LINK_MODES, SIGN_IN_MODES, ENGINES, DISPLAYS, ORIENTATIONS, MIN_SDKS, OUTPUTS,
+  PERMISSIONS, FEATURES, PLUGINS, BRIDGE_ORDER, LINK_PRESETS, LINK_MODES, SIGN_IN_MODES, DISPLAYS, ORIENTATIONS, MIN_SDKS, OUTPUTS,
   analyzeCompat, isAnalyzable, projectKind, supportsNativePlugins, packageFromHost, schemeFromPackage, configFingerprint, buildStudioConfig, HEX,
   type StudioDraft, type CompatReport, type ProjectKind, type LinkMode, type PermissionKey,
 } from '../repo/studioConfig';
