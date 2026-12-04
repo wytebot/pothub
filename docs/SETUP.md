@@ -400,3 +400,25 @@ Cloud repair and Codelab remote commands already run on GitHub Actions and keep 
 3. When a job ends (success, failure or cancelled) the workflow posts to `/api/agent/job-done`; the backend verifies the token and sends an FCM push to every device the account enabled. Tapping it opens Deployments.
 
 Notes: the token is valid for 180 days (turn alerts off and on to renew) and can only send "job finished" pushes for that one repository. Only a Pro account can create it. Device push tokens are registered through `/api/agent/push-register`, so this also works on a Vercel-only deployment (no separate API server). When push is not available the app still shows a local notification if it is open in the background.
+
+
+---
+
+## Android release signing (remote, no repository secrets)
+
+The release key lives only on the MonyGist API server (`server/`, the host behind `VITE_API_URL`). It is not in any repository and not in Vercel: signing needs Java and Android build-tools, which Vercel functions do not have.
+
+How a build is signed:
+
+1. The app asks the server for a ticket (`POST /api/android/ticket`) for the repository being built. The ticket lasts 30 minutes and works for that repository only.
+2. The GitHub Actions job builds with a throw-away key.
+3. The job uploads each finished APK/AAB to `/api/android/sign` with the ticket and GitHub's OIDC identity token. The server checks both, re-signs with the release key (APK: zipalign + apksigner v1/v2/v3; AAB: jarsigner), verifies the result and sends it back. The job uploads the signed files as the build artifact.
+
+Server setup (`server/.env`, see `.env.example`):
+
+- Host tools: JDK 17+, Android build-tools (`zipalign`, `apksigner`; set `ANDROID_BUILD_TOOLS_DIR` if they are not on PATH) and `zip`.
+- `ANDROID_KEYSTORE_BASE64` — `base64 -w0 release.jks` (Linux) or `base64 -i release.jks | tr -d '\n'` (macOS)
+- `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, optional `ANDROID_KEY_PASSWORD`
+- Who may get builds signed (nobody until set): `ANDROID_SIGNING_ALLOWED_EMAILS` (verified account e-mails, comma separated) or `ANDROID_SIGNING_OPEN=true` for any verified account. With the open setting, every user's APK carries your signature.
+
+If signing is unavailable (server not configured, account not allowed), the app still starts the build and says so; it then uses the repository's own `ANDROID_KEYSTORE_*` secrets if present, or a temporary test key.

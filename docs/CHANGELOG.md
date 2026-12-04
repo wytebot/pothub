@@ -1531,3 +1531,8 @@ A `package-lock.json` could not be generated in this environment because the npm
 - Terminal progress is a workflow awareness feed, not an unrestricted local shell. Actual shell execution needs a sandbox and explicit permission design; do not execute arbitrary model-generated commands on a user's device.
 - GitHub blobs are uploaded whole. The workspace limits edited files and batches multi-file blob uploads to keep the workflow responsive.
 - Build and full integration tests were not run because npm installation timed out.
+
+## Unreleased
+- Site verification tag is now self-closed (`<meta ... />`) so Blogger and other XML-based templates accept it (fixes "The element type "meta" must be terminated by the matching end-tag").
+- Android release signing is done remotely: build jobs upload the finished APK/AAB to the MonyGist signing server (`/api/android/sign`), so the release key stays on the server and no repository secrets are needed. See docs/SETUP.md.
+- Codelab commits: workflow files (.github/workflows) are committed last in their own commits, so a missing workflow permission no longer blocks every other file; a failed commit now names the chunk and first file; "Create branch" resolves its base branch with the same robust lookup as commits.

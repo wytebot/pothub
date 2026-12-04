@@ -13,7 +13,9 @@ describe('site verification helpers', () => {
   });
   it('finds the tag only inside <head> and only with the right token', () => {
     const t = 'pothub-abc';
+    expect(verificationTag(t)).toMatch(/\/>$/); // XML templates such as Blogger need a self-closed tag
     expect(hasVerificationTag(html(verificationTag(t)), t)).toBe(true);
+    expect(hasVerificationTag(`<head><meta name="pothub-site-verification" content="${t}"></meta></head>`, t)).toBe(true);
     expect(hasVerificationTag(`<head><META CONTENT='${t}' NAME='pothub-site-verification' /></head>`, t)).toBe(true);
     expect(hasVerificationTag(`<head></head><body>${verificationTag(t)}</body>`, t)).toBe(false);
     expect(hasVerificationTag(html(verificationTag('pothub-other')), t)).toBe(false);
