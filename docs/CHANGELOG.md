@@ -1,3 +1,10 @@
+## 0.16.49 — Flutterwave v4 billing migration
+
+- Replaced active Vercel and auxiliary server billing paths with Flutterwave v4 OAuth, environment-specific API hosts, direct-card orchestration, v4 charge retrieval, and webhook verification.
+- Added browser-side AES-256-GCM encryption for card fields and explicit bank authorization handling for PIN, OTP, and AVS steps. Raw card values are not written to Firestore; payment plans/recurring billing are not created.
+- Preserved existing Firestore Premium entitlements and one-time recovery/transfer records.
+- Requires matching v4 Client ID, Client Secret, encryption key, webhook hash, and sandbox/production selection. Sandbox merchant transaction tests remain required before production.
+
 # Changelog and audit notes
 
 Consolidated from the former per-version notes (newest-first within each group is not guaranteed; search by version).

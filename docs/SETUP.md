@@ -9,18 +9,21 @@ Consolidated from the former standalone setup notes.
 
 ## Current integration scope
 
-This package implements a server-authoritative Premium entitlement with Flutterwave hosted checkout (Flutterwave v3 hosted payments endpoint). Flutterwave hosted checkout handles card/bank verification challenges such as OTP, PIN prompts, and 3-D Secure on the provider/bank flow; Pothub never collects card PINs or OTPs. This is not yet the v4 API integration. Flutterwave v4 orchestration uses customer/payment-method setup and its OAuth access token flow, and should not be guessed or enabled until tested with the merchant account.
+This package implements server-authoritative Premium entitlement using Flutterwave v4 OAuth and direct-card orchestration. Card fields are encrypted in the browser with the v4 AES-256-GCM field encryption scheme before transmission; the server never stores raw card data, CVV, PIN, or OTP. Renewal is a manual one-time payment for the selected access duration; no payment plan or recurring charge is created. Validate this integration with the merchant sandbox before production.
 
 ## Server-only environment
 
 Set these values on the server deployment (never in VITE_ variables or the client build):
 
-- `FLW_SECRET_KEY`: Flutterwave test key initially; rotate before go-live if exposed.
+- `FLW_CLIENT_ID`: v4 OAuth Client ID for the selected environment.
+- `FLW_CLIENT_SECRET`: v4 OAuth Client Secret; server-only.
+- `FLW_ENCRYPTION_KEY`: v4 AES-256 encryption key from the same environment. It is returned to the browser solely to encrypt card fields; never use it to authorize API calls.
+- `FLW_ENVIRONMENT`: `sandbox` or `production`; must match the credentials.
 - `FLW_WEBHOOK_HASH`: strong random value configured as Flutterwave webhook secret hash.
 - `APP_ORIGIN`: exact canonical app origin, no trailing slash.
-- `PREMIUM_MONTHLY_AMOUNT`: monthly Premium amount (default 4.99).
-- `PREMIUM_YEARLY_AMOUNT`: yearly Premium amount (default 45).
-- `PREMIUM_CURRENCY`: defaults to USD; must be supported by your Flutterwave merchant account. Monthly access is 30 days; annual access is 365 days.
+- `PREMIUM_WEEKLY_AMOUNT`: weekly Premium amount (default 2).
+- `PREMIUM_MONTHLY_AMOUNT`: monthly Premium amount (default 5).
+- `PREMIUM_CURRENCY`: defaults to USD; must be supported by your Flutterwave merchant account. Weekly access is 7 days; monthly access is 30 days. Each renewal is a separate one-time payment.
 - Firebase Admin credentials via `FIREBASE_SERVICE_ACCOUNT` or `GOOGLE_APPLICATION_CREDENTIALS`.
 
 
@@ -47,7 +50,7 @@ Set these values on the server deployment (never in VITE_ variables or the clien
 - Test server rate limits and webhook signature rejection.
 - Check Firestore billingTransactions for only UID, amount/currency, transaction reference/id, status and timestamps; never store card data or OTP/PIN.
 - Run `npm ci` at repository root and in `server/` where lockfiles exist; run root `npm run typecheck`, `npm test`, `npm run build`, and server `npm run typecheck`, `npm test`.
-- Test the hosted checkout callback in desktop browser and Capacitor Android. Confirm an ID token refresh is required for custom claims.
+- Test the v4 charge callback in desktop browser and Capacitor Android. Confirm an ID token refresh is required for custom claims.
 - Validate entitlement duration, renewals (each successful payment extends from the current expiration), and expired entitlements.
 - Configure backups, monitoring, webhook retries and a payment reconciliation process.
 - Do not claim production-ready until all tests above pass with a real Flutterwave test merchant account and Firebase deployment.
@@ -55,7 +58,7 @@ Set these values on the server deployment (never in VITE_ variables or the clien
 
 ## OTP / PIN
 
-Flutterwave-hosted checkout delegates cardholder PIN, bank OTP and 3DS challenges to Flutterwave and the issuing bank. Pothub does not request or store card PINs or OTPs. Any Flutterwave PIN challenge shown by the checkout page is controlled by the payment provider.
+Flutterwave v4 may require a bank PIN, OTP, AVS address, or redirect challenge. PINs are encrypted in the browser and OTPs are sent only to the provider authorization endpoint; they are not written to Firestore. The customer must only enter a PIN/OTP when the issuer specifically requests it.
 
 ## Publisher index storage and cost controls
 
@@ -79,26 +82,28 @@ Firestore remains the small metadata store. Large files and media should remain 
 <!-- source: BILLING-VERCEL-SETUP.md -->
 ## Pothub Pro billing (Vercel)
 
-The billing routes are deployed as Vercel serverless functions at `/api/billing/status`, `/api/billing/checkout`, `/api/billing/verify`, and `/api/billing/webhook`. The browser/mobile app does not receive Flutterwave or Firebase Admin secrets.
+The billing routes are deployed as Vercel serverless functions at `/api/billing/status`, `/api/billing/checkout`, `/api/billing/authorize`, `/api/billing/verify`, and `/api/billing/webhook`. The browser/mobile app never receives Flutterwave OAuth credentials or Firebase Admin secrets.
 
 
 ## Required server-side Vercel environment variables
 
-- `FLW_SECRET_KEY` — Flutterwave Secret Key (`FLWSECK_TEST-...` for test mode or live secret key for production).
+- `FLW_CLIENT_ID` — v4 OAuth Client ID.
+- `FLW_CLIENT_SECRET` — v4 OAuth Client Secret (server-only).
+- `FLW_ENCRYPTION_KEY` — v4 AES-256-GCM encryption key from the matching environment. This is exposed only for browser-side field encryption, not API authentication.
+- `FLW_ENVIRONMENT` — `sandbox` or `production`; defaults to sandbox.
 - `FLW_WEBHOOK_HASH` — the Flutterwave webhook verification hash configured in Flutterwave dashboard.
 - `FIREBASE_SERVICE_ACCOUNT` — Firebase Admin service-account JSON as a single-line JSON environment value (or base64-encoded JSON). Never use a `VITE_` prefix.
 - `APP_ORIGIN` — canonical HTTPS Pothub origin, e.g. `https://pothub-self.vercel.app`.
 - `VITE_FIREBASE_PROJECT_ID` or `FIREBASE_PROJECT_ID` — Firebase project ID (usually already configured for the client).
-- `PREMIUM_MONTHLY_AMOUNT` — optional, defaults to `7.99`.
-- `PREMIUM_YEARLY_AMOUNT` — optional, defaults to `70`.
+- `PREMIUM_WEEKLY_AMOUNT` — optional, defaults to `2`.
+- `PREMIUM_MONTHLY_AMOUNT` — optional, defaults to `5`.
 - `PREMIUM_CURRENCY` — optional, defaults to `USD`.
 
-`FLW_CLIENT_ID` is not used by this implementation: hosted Flutterwave v3 checkout is initiated server-side with `FLW_SECRET_KEY`. Keep it in Vercel if another integration needs it, but it cannot substitute for the Secret Key.
 
 
 ## Flutterwave webhook
 
-Set the webhook URL to `https://pothub-self.vercel.app/api/billing/webhook` and configure its verification hash to match `FLW_WEBHOOK_HASH`. Webhook payloads are only triggers; Pothub independently calls Flutterwave's transaction verification API before activating Premium.
+Set the webhook URL to `https://pothub-self.vercel.app/api/billing/webhook` and configure its verification hash to match `FLW_WEBHOOK_HASH`. Webhook payloads are only triggers; Pothub independently retrieves the v4 charge and verifies its reference, successful status, amount, and currency before activating Premium.
 
 
 ## Deploy checklist
@@ -107,7 +112,7 @@ Set the webhook URL to `https://pothub-self.vercel.app/api/billing/webhook` and 
 2. Redeploy after changing environment variables.
 3. In Flutterwave, use matching test/live keys and currency.
 4. Sign in with a verified Google account and open Premium. The Upgrade button should enable only when the server reports configured billing.
-5. Complete a test payment and confirm the server verifies it and Premium activates; do not rely on redirect status alone.
+5. Complete a v4 sandbox card payment, including redirect, PIN, OTP and AVS challenge paths where available; confirm the server retrieves the v4 charge and Premium activates only after status/amount/currency/reference verification. Confirm no recurring payment plan is created.
 
 ---
 
@@ -141,9 +146,8 @@ Optional browser settings:
 - `EXTRA_ORIGINS` (optional additional CORS origins)
 - `BACKGROUND_JOB_ENCRYPTION_KEY` (required only when encrypted background-agent job storage is used)
 
-## Existing Flutterwave V3 billing — still in use in 0.16.6
-- `FLW_SECRET_KEY`
-- `FLW_WEBHOOK_HASH`
+## Flutterwave v4 billing
+Use only v4 OAuth credentials and the matching v4 environment. Do not configure or expose a v3 secret key for this integration.
 - `PREMIUM_CURRENCY` (defaults to USD)
 - `PREMIUM_MONTHLY_AMOUNT` (defaults to 7.99)
 - `PREMIUM_YEARLY_AMOUNT` (defaults to 70)
