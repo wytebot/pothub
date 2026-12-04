@@ -1,8 +1,8 @@
 // App Builder Studio: everything the Studio page can configure, the catalogue behind it, and the single JSON
 // document (`studio_config`) that is sent to the GitHub Actions build. Pure functions only, so it is easy to test.
 
-export type PermissionKey = 'notifications' | 'location' | 'camera' | 'microphone' | 'contacts' | 'vibrate' | 'bluetooth' | 'nearby_wifi' | 'audio_settings' | 'biometric_hardware' | 'calendar' | 'phone_state' | 'storage_media' | 'body_sensors' | 'wake_lock' | 'internet' | 'network_state';
-export const PERMISSION_KEYS: PermissionKey[] = ['notifications', 'location', 'camera', 'microphone', 'contacts', 'vibrate', 'bluetooth', 'nearby_wifi', 'audio_settings', 'biometric_hardware', 'calendar', 'phone_state', 'storage_media', 'body_sensors', 'wake_lock', 'internet', 'network_state'];
+export type PermissionKey = 'notifications' | 'location' | 'camera' | 'microphone' | 'contacts' | 'vibrate' | 'bluetooth' | 'nearby_wifi' | 'audio_settings' | 'biometric_hardware' | 'calendar' | 'phone_state' | 'storage_media' | 'body_sensors' | 'wake_lock' | 'internet' | 'network_state' | 'nfc';
+export const PERMISSION_KEYS: PermissionKey[] = ['notifications', 'location', 'camera', 'microphone', 'contacts', 'vibrate', 'bluetooth', 'nearby_wifi', 'audio_settings', 'biometric_hardware', 'calendar', 'phone_state', 'storage_media', 'body_sensors', 'wake_lock', 'internet', 'network_state', 'nfc'];
 export const PERMISSIONS: { key: PermissionKey; label: string; detail: string }[] = [
   { key: 'notifications', label: 'Notifications', detail: 'Allow the app to post Android notifications from supported native calls' },
   { key: 'location', label: 'Location', detail: 'Use Android location permission for the site' },
@@ -21,6 +21,7 @@ export const PERMISSIONS: { key: PermissionKey; label: string; detail: string }[
   { key: 'wake_lock', label: 'Keep screen awake', detail: 'Keep CPU awake during a foreground task; requires a real use case' },
   { key: 'internet', label: 'Internet access', detail: 'Allow network requests (normally already present in Capacitor apps)' },
   { key: 'network_state', label: 'Network state', detail: 'Read connectivity state (normally added by network plugin)' },
+  { key: 'nfc', label: 'NFC / contactless hardware', detail: 'Declare NFC hardware access for apps that read NFC tags or support contactless workflows; implement the NFC feature in app code.' },
 ];
 
 /** Plugin ids -> npm packages. `official` plugins follow the Capacitor major version of the project. */
@@ -110,7 +111,7 @@ export const DISPLAYS = [
 ] as const;
 export const ORIENTATIONS = [['default', 'Any (follow the phone)'], ['portrait', 'Portrait'], ['landscape', 'Landscape']] as const;
 export const MIN_SDKS = [[22, 'Android 5.1 (API 22)'], [23, 'Android 6.0 (API 23)'], [24, 'Android 7.0 (API 24)'], [26, 'Android 8.0 (API 26)'], [28, 'Android 9 (API 28)'], [29, 'Android 10 (API 29)'], [30, 'Android 11 (API 30)'], [31, 'Android 12 (API 31)'], [33, 'Android 13 (API 33)']] as const;
-export const OUTPUTS = [['apk', 'APK only'], ['aab', 'AAB only'], ['both', 'APK + AAB']] as const;
+export const OUTPUTS = [['apk', 'APK only · Capacitor Android']] as const;
 
 export type Shortcut = { name: string; path: string };
 export type StudioDraft = {
