@@ -1368,3 +1368,49 @@ button, .btn, .nav-link, .icon-btn, .select-btn { touch-action: manipulation; }
 .br-step small { color: var(--muted); }
 .br-log-box .lv { max-height: 55vh; }
 .br-note { color: var(--muted); font-size: .8rem; margin: 0; }
+
+/* Build Pipeline History — compact, selectable cards with a focused run-detail view. */
+.forge-history{gap:14px;min-width:0}
+.forge-history-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 0}
+.forge-history-head h2{margin:0;font-size:1.18rem;letter-spacing:-.02em}
+.forge-history-head p{margin:5px 0 0}
+.forge-count{color:var(--text-muted);font-weight:500}
+.forge-pipeline-list{display:grid;gap:10px}
+.forge-pipeline-card,.forge-run-summary{min-width:0;border:1px solid var(--border);border-radius:15px;background:var(--surface2,var(--surface));padding:14px;display:grid;gap:11px}
+.forge-pipeline-card{cursor:pointer;transition:border-color .15s,transform .15s}
+.forge-pipeline-card:hover,.forge-pipeline-card:focus-visible{border-color:var(--accent);outline:none}
+.forge-pipeline-card:active{transform:scale(.995)}
+.forge-pipeline-top,.forge-run-title,.forge-pipeline-bottom,.forge-build-ident,.forge-build-repo,.forge-run-toolbar{display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0}
+.forge-build-ident{justify-content:flex-start}
+.forge-build-ident>div{display:grid;gap:2px;min-width:0}
+.forge-build-ident small,.forge-artifact small{color:var(--text-muted);font-size:.76rem}
+.forge-build-mark{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-weight:800}
+.forge-pipeline-card h3{font-size:.96rem;margin:0;overflow-wrap:anywhere}
+.forge-build-repo{justify-content:flex-start;flex-wrap:wrap;color:var(--text-muted);font-size:.82rem}
+.forge-build-repo strong{color:var(--text)}
+.forge-build-repo code{overflow-wrap:anywhere}
+.forge-status{font-size:.72rem;font-weight:700;padding:5px 9px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}
+.forge-status.success{color:#39c98a;border-color:#269b6a55;background:#269b6a16}
+.forge-status.failure{color:#ff7777;border-color:#e35b5b55;background:#e35b5b16}
+.forge-status.running{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.forge-status.pending{color:var(--text-muted)}
+.forge-pipeline-bottom{justify-content:flex-start;flex-wrap:wrap;padding-top:9px;border-top:1px solid var(--border);font-size:.76rem;color:var(--text-muted)}
+.forge-pipeline-bottom>span:nth-child(2){margin-left:auto}
+.forge-pipeline-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:5px}
+.forge-view-run{color:var(--text);font-weight:700}
+.forge-run-page{display:grid;gap:12px;min-width:0}
+.forge-run-toolbar{justify-content:flex-start;flex-wrap:wrap}
+.forge-run-title{align-items:flex-start}
+.forge-run-title h3{margin:0;font-size:1.05rem;overflow-wrap:anywhere}
+.forge-run-title p{margin:4px 0}
+.forge-run-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.forge-run-metrics>div{display:grid;gap:4px;padding:10px;border:1px solid var(--border);border-radius:10px;min-width:0}
+.forge-run-metrics small{color:var(--text-muted);font-size:.72rem}
+.forge-run-metrics strong{font-size:.82rem;overflow-wrap:anywhere}
+.br-artifact{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--border);min-width:0}
+.br-artifact>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.br-artifact .btn{flex:none}
+.br-note{color:var(--text-muted);font-size:.8rem;margin:0}
+.forge-empty{display:grid;gap:8px}
+.forge-empty h3,.forge-empty p{margin:0}
+@media(max-width:480px){.forge-history-head{align-items:stretch}.forge-history-head>.btn{width:100%}.forge-run-metrics{grid-template-columns:1fr 1fr}.forge-artifact{align-items:flex-start;flex-direction:column}.forge-artifact .btn{width:100%}.forge-pipeline-bottom{gap:7px}.forge-pipeline-bottom>span:nth-child(2){margin-left:0}}
