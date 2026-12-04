@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { Select } from '../ui/Select';
 import { AnalyzePanel } from './AnalyzePanel';
-import { CloudAgentPanel } from './CloudAgentPanel';
 import { extractError, logTail, type LogLine } from './buildLog';
 import { LogView } from './LogView';
 import { jobLog, listRuns, rerunFailed, runJobs, type Job, type Repo, type Run } from './github';
@@ -77,7 +76,6 @@ export function GithubTab({ token, repo }: { token: string; repo: Repo | null })
       </div>
       {error && <p className="rp-err" role="alert">{error}</p>}
       {note && <p className="rp-ok" role="status">{note}</p>}
-      <CloudAgentPanel token={token} repo={repo} />
       <section className="rp-card" aria-label="Build steps">
         <div className="rp-chead"><h2>Build steps</h2>{run && <span className={`rp-pill ${runState(run)}`}>{run.status === 'completed' ? run.conclusion : run.status.replace('_', ' ')}</span>}</div>
         {run ? <>

@@ -83,13 +83,14 @@ export function AnalyzePanel({ failure, token, collapsed, onCollapse, onCommitte
     const c = new AbortController(); ctl.current = c; setPhase('fixing'); setError(''); setFixBundle(null); setCommitted(null); setPrepared(null);
     stick.current = false; body.current?.scrollTo({ top: 0, behavior: 'smooth' });
     let reservation = '';
+    let manualReason = mode === 'zip' ? 'you requested a manual repair ZIP' : '';
     try {
       // The allowance is checked first so nobody waits for a fix that cannot be committed.
       let wantCommit = mode === 'commit';
       if (wantCommit && !failure.repo) { wantCommit = false; add('tool', 'This failure does not name a repository, so I will prepare the repair ZIP instead.'); }
       if (wantCommit) {
-        try { const q = await getFixQuota(); setQuota(q); if (!q.premium && (q.remaining ?? 0) <= 0) { wantCommit = false; add('tool', NO_FIXES); } }
-        catch (e) { wantCommit = false; add('tool', `${errText(e, 'The free-fix allowance could not be checked.')} Nothing will be committed; I will prepare the repair ZIP instead.`); }
+        try { const q = await getFixQuota(); setQuota(q); if (!q.premium && (q.remaining ?? 0) <= 0) { wantCommit = false; manualReason = 'you are on the Free plan and have used all included automatic fixes'; add('tool', NO_FIXES); } }
+        catch (e) { wantCommit = false; manualReason = 'the automatic-fix allowance could not be verified'; add('tool', `${errText(e, 'The free-fix allowance could not be checked.')} Nothing will be committed; I will prepare the repair ZIP instead.`); }
       }
       log.say('info', `${wantCommit ? 'Fix and commit' : 'Preparing manual repair'} · ${analysis.affected.map((a) => a.path).join(', ')}`);
       const current = await refreshRepairContext(token, failure, analysis, { signal: c.signal, log });
@@ -103,7 +104,7 @@ export function AnalyzePanel({ failure, token, collapsed, onCollapse, onCommitte
       const canCommit = wantCommit && p.review.ok && p.auto.ok;
       if (wantCommit && !canCommit) {
         const why = [...(p.review.ok ? [] : p.review.notes.map((n) => `reviewer: ${n}`)), ...p.auto.reasons];
-        add('tool', `Not committed automatically: ${why.join(' · ') || 'a person should read this change first'}.\nThe repair ZIP is ready for your review. No free fix was used.`);
+        manualReason = `the safety review blocked automatic commit (${why.join(' · ') || 'a person should read this change first'})`; add('tool', `Not committed automatically: ${why.join(' · ') || 'a person should read this change first'}.\nThe repair ZIP is ready for your review. No free fix was used.`);
       }
       if (canCommit) {
         try {
@@ -127,7 +128,7 @@ export function AnalyzePanel({ failure, token, collapsed, onCollapse, onCommitte
         }
       }
       setFixBundle(zip.blob); setFixBundleName(zip.name); setPhase('fixed');
-      add('assistant', `Prepared a manual repair ZIP containing ${zip.paths.length} file(s). No repository changes were made. Review and apply the ZIP manually, then run your checks.`);
+      add('assistant', `Prepared a manual repair ZIP containing ${zip.paths.length} file(s). No repository changes were made${manualReason ? ` because ${manualReason}` : ' because the repair was prepared for manual review'}. Review and apply the ZIP manually, then run your checks.`);
       log.say('ok', `repair ZIP ready · ${zip.paths.length} file(s) · no repository write`);
       setTimeout(() => doneCard.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250);
     } catch (e) {

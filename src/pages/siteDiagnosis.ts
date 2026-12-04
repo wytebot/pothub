@@ -3,10 +3,10 @@ export type Site = { id: string; url: string; label: string; verified?: boolean;
 export type Check = { name: string; ok: boolean; detail: string; recommendation: string };
 export const POT_HUB_URL = 'https://pothub-self.vercel.app/';
 export const safeLabel = (label: string) => label.trim().replace(/[<>"']/g, '').slice(0, 80) || 'MonyGist';
-export function backlinkSnippet(site: Site) {
+export function backlinkSnippet(site: Site, premium = false) {
   const label = safeLabel(site.label);
-  // Omitting rel="nofollow"/"sponsored"/"ugc" makes this a normal followed link by default.
-  return `<a href="${POT_HUB_URL}" title="${label} uses MonyGist website tools">MonyGist</a>`;
+  const rel = premium ? '' : ' rel="nofollow"';
+  return `<a href="${POT_HUB_URL}" title="${label} uses MonyGist website tools"${rel}>MonyGist</a>`;
 }
 export function analyze(page: Page): Check[] {
   const text = page.text || '';
