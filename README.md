@@ -93,16 +93,16 @@ These features are browser-side and do not add a hosted compute requirement or a
 
 ## Website diagnosis and Pro site limit (0.10.0)
 
-Website tools are split into separate hash routes: `#/sites` (configuration), `#/sites/backlinks` (per-configured-site followed-link snippet), `#/sites/diagnosis` (run a crawl), and `#/sites/diagnosis/results` (session-only report). Reports are held in `sessionStorage` and cleared when the browser session ends; site configuration remains in local storage. The generated snippet links to MonyGist, uses the configured site label in its title attribute, and omits `rel=nofollow` so it is an ordinary followed link by default. Publishing it on an owned site is not a ranking guarantee and should be transparent.
+Website tools are split into separate hash routes: `#/sites` (configuration), `#/sites/backlinks` (per-configured-site followed-link snippet), `#/sites/diagnosis` (run a crawl), and `#/sites/diagnosis/results` (session-only report). Reports are held in `sessionStorage` and cleared when the browser session ends; site configuration remains in local storage. The generated snippet links to MonyGist and uses the configured site label in its title attribute. Free snippets include `rel="nofollow"`; Premium snippets are followed. Publishing it on a site you own or control is not a ranking guarantee and should be transparent.
 
-The website limit is 1 site for Free and 5 sites for Pro. Pro UI eligibility reads signed Firebase custom claims (`premium`, `pothubPro`, `pothubPlan: "pro"`, or `plan: "pro"`). This is a client-side UX limit for locally stored configuration, not a security boundary. An optional `VITE_PREMIUM_URL` can point to a hosted checkout page; the current source has no billing/checkout backend, so payment activation and claim assignment must be configured before selling Pro. Do not put secret checkout credentials in Vite environment variables.
+The website limit is 1 site for Free and 5 sites for Premium. Premium eligibility reads signed Firebase custom claims (`premium`, `pothubPro`, `pothubPlan: "pro"`, or `plan: "pro"`) and the billing backend remains the entitlement authority. Do not put Flutterwave OAuth credentials or Firebase Admin credentials in Vite environment variables.
 
 Codelab and Deployments stay behind the GitHub connect screen. The GitHub and Vercel tokens are kept on the device (Android secure storage, or browser storage on the web) and are never stored by the MonyGist server; the Codelab workspace component remains mounted while navigating so users don't have to reconnect within the same app session.
 
 
 ## Premium billing
 
-MonyGist Premium billing uses a server-created Flutterwave hosted checkout. The server verifies the transaction against Flutterwave before updating the Firebase custom claim and Firestore entitlement. The app never accepts client-reported payment success. Configure billing using `server/.env.example`; secrets must remain server-side. The checkout integration currently uses Flutterwave hosted checkout v3 (`POST /v3/payments`), not the Flutterwave v4 charge APIs. Do not deploy as a v4 integration until the OAuth, payment-method setup and v4 orchestration flow are completed and tested against the merchant account.
+MonyGist Premium billing uses Flutterwave v4 OAuth and direct-card orchestration. The server verifies the charge against Flutterwave before updating the Firebase custom claim and Firestore entitlement. The app never accepts client-reported payment success. Configure billing using `server/.env.example`; OAuth credentials and Firebase Admin credentials remain server-side. Card fields are encrypted client-side before transmission; the server verifies v4 charges before activating Premium. Configure matching sandbox/production Client ID, Client Secret, and encryption key, then complete sandbox authorization tests before live use.
 
 
 ## Background jobs

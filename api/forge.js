@@ -35,12 +35,15 @@ export default async function handler(req, res) {
     const repository = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(directRepo) ? directRepo : parsePublicGithubUrl(body.repositoryUrl);
     const sourceUrl = validateWebSource(body.sourceUrl);
     const appLinkDomain = validateWebSource(body.appLinkDomain);
-    const projectType = ['auto', 'node', 'flutter', 'android', 'react-native', 'capacitor', 'capacitor-url', 'twa'].includes(body.projectType) ? body.projectType : 'auto';
-    if (body.appLinkDomain && projectType !== 'capacitor' && projectType !== 'auto') return fail(req, res, 400, 'App Links domain wiring is supported for Capacitor or Auto-detect builds only.');
-    if (!repository && !(['capacitor-url','twa'].includes(projectType) && sourceUrl)) return fail(req, res, 400, 'Provide a valid GitHub repository or a secure HTTPS website URL for URL-based Android engines.');
-    const output = ['auto', 'web', 'apk', 'aab', 'apk-and-aab'].includes(body.output) ? body.output : 'auto';
-    if (!premium && !['apk','aab','apk-and-aab'].includes(output)) return fail(req, res, 403, 'Free builds must select APK or APK + AAB output. Web and Auto output require Premium. Free accounts receive 5 successful Android package builds.');
-    if (['capacitor-url','twa'].includes(projectType) && output === 'web') return fail(req, res, 400, 'URL wrapper engines only support Android package output.');
+    const requestedType = String(body.projectType || 'capacitor');
+    if (!['capacitor', 'capacitor-url', 'auto'].includes(requestedType)) return fail(req, res, 400, 'Only Capacitor repository builds and Capacitor website wrappers are supported.');
+    const projectType = requestedType === 'capacitor-url' ? 'capacitor-url' : 'capacitor';
+    if (body.appLinkDomain && projectType !== 'capacitor') return fail(req, res, 400, 'App Links domain wiring is supported for Capacitor or Auto-detect builds only.');
+    if (!repository && !(projectType === 'capacitor-url' && sourceUrl)) return fail(req, res, 400, 'Provide a valid GitHub repository or a secure HTTPS website URL for URL-based Android engines.');
+    const output = String(body.output || 'apk-and-aab');
+    if (!['apk', 'aab', 'apk-and-aab'].includes(output)) return fail(req, res, 400, 'Only standalone APK, AAB, or combined APK + AAB output is supported.');
+    
+    if (projectType === 'capacitor-url' && output === 'web') return fail(req, res, 400, 'URL wrapper engines only support Android package output.');
     const nativeFeatures = Array.isArray(body.nativeFeatures) ? body.nativeFeatures.filter(x => ['camera','location','push','local-notifications','biometrics','files','share','haptics','network','clipboard','auth-audit'].includes(x)).slice(0,11) : [];
     const qualityOptions = Array.isArray(body.qualityOptions) ? body.qualityOptions.filter(x => ['tests','lint','release','debug','audit','mapping','signing'].includes(x)).slice(0,7) : ['tests','lint','release','debug'];
     if (['aab','apk-and-aab'].includes(output) && !qualityOptions.includes('release')) return fail(req, res, 400, 'AAB output requires the Release build preference to be enabled.');
