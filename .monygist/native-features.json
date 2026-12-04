@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-12-04T16:16:44.586Z",
+  "repository": "wytebot/pothub",
+  "branch": "main",
+  "buildEngine": "capacitor",
+  "permissions": [],
+  "features": [
+    "shareTarget",
+    "localReminders",
+    "firebaseSignIn",
+    "remotePush",
+    "pullToRefresh",
+    "shareSheet",
+    "fileAccess",
+    "downloads",
+    "haptics",
+    "deepLinks",
+    "scheduledNotifications",
+    "secureStorage",
+    "nativeClipboard",
+    "nativeBrowser",
+    "nativeKeyboard"
+  ],
+  "plugins": [
+    {
+      "id": "localNotifications",
+      "pkg": "@capacitor/local-notifications",
+      "official": true
+    },
+    {
+      "id": "firebaseAuth",
+      "pkg": "@capacitor-firebase/authentication",
+      "official": true
+    },
+    {
+      "id": "pushNotifications",
+      "pkg": "@capacitor/push-notifications",
+      "official": true
+    },
+    {
+      "id": "secureStorage",
+      "pkg": "@aparajita/capacitor-secure-storage",
+      "official": false
+    },
+    {
+      "id": "clipboard",
+      "pkg": "@capacitor/clipboard",
+      "official": true
+    },
+    {
+      "id": "filesystem",
+      "pkg": "@capacitor/filesystem",
+      "official": true
+    },
+    {
+      "id": "haptics",
+      "pkg": "@capacitor/haptics",
+      "official": true
+    },
+    {
+      "id": "share",
+      "pkg": "@capacitor/share",
+      "official": true
+    },
+    {
+      "id": "app",
+      "pkg": "@capacitor/app",
+      "official": true
+    },
+    {
+      "id": "browser",
+      "pkg": "@capacitor/browser",
+      "official": true
+    },
+    {
+      "id": "keyboard",
+      "pkg": "@capacitor/keyboard",
+      "official": true
+    }
+  ],
+  "nativeBridge": [
+    "notifications",
+    "pullToRefresh",
+    "share",
+    "downloads",
+    "vibrate",
+    "deepLinks"
+  ],
+  "linkRules": [],
+  "splash": {
+    "imageUrl": ""
+  },
+  "android": {
+    "minSdk": 24,
+    "orientation": "default",
+    "display": "standard",
+    "predictiveBack": false
+  }
+}
