@@ -19,7 +19,7 @@ export type AndroidBuildOptions = {
   buildType: 'release' | 'debug';
   appName?: string; appId?: string; versionName?: string; versionCode?: string; checks?: string[]; androidPermissions?: AndroidPermission[]; studioConfig?: StudioConfig;
 };
-export type AndroidBuildRun = { id: number; title: string; status: string; conclusion: string | null; url: string; createdAt: string; branch: string };
+export type AndroidBuildRun = { id: number; title: string; status: string; conclusion: string | null; url: string; createdAt: string; startedAt?: string | null; updatedAt?: string; branch: string };
 export type BuildFile = { name: string; blob: Blob };
 
 function toBase64(text: string): string {
@@ -84,8 +84,8 @@ export async function startAndroidBuild(token: string, full: string, branch: str
   return { dispatchedAt, branch: ref, workflowUrl: `https://github.com/${full}/actions/workflows/${ANDROID_WORKFLOW_FILE}` };
 }
 
-type RawRun = { id: number; name: string; display_title?: string; status: string; conclusion: string | null; head_branch: string; html_url: string; created_at: string };
-const mapRun = (r: RawRun): AndroidBuildRun => ({ id: r.id, title: r.display_title || r.name, status: r.status, conclusion: r.conclusion, url: r.html_url, createdAt: r.created_at, branch: r.head_branch });
+type RawRun = { id: number; name: string; display_title?: string; status: string; conclusion: string | null; head_branch: string; html_url: string; created_at: string; run_started_at?: string | null; updated_at?: string };
+const mapRun = (r: RawRun): AndroidBuildRun => ({ id: r.id, title: r.display_title || r.name, status: r.status, conclusion: r.conclusion, url: r.html_url, createdAt: r.created_at, startedAt: r.run_started_at ?? null, updatedAt: r.updated_at, branch: r.head_branch });
 
 export async function listAndroidBuilds(token: string, full: string): Promise<AndroidBuildRun[]> {
   try {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { platform } from '../platform';
-import { buildRunJobs, buildRunLog, type AndroidBuildRun } from './androidBuild';
+import { buildRunJobs, buildRunLog, buildArtifacts, downloadBuildFiles, type AndroidBuildRun } from './androidBuild';
 import type { Job } from './github';
 import { LogView } from './LogView';
 
@@ -20,6 +20,9 @@ async function copyText(text: string): Promise<void> {
 /** Build steps and the log of one GitHub Actions build, with Copy and Download for the log. */
 export function BuildRunDetails({ token, repo, run }: { token: string; repo: string; run: AndroidBuildRun }) {
   const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [artifacts, setArtifacts] = useState<{id:number;name:string;size:number;expired:boolean}[]>([]);
+  const [artifactError, setArtifactError] = useState(''); const [artifactsLoaded, setArtifactsLoaded] = useState(false);
+  const [artifactBusy, setArtifactBusy] = useState(false);
   const [log, setLog] = useState(''); const [complete, setComplete] = useState(true);
   const [busy, setBusy] = useState(true); const [error, setError] = useState(''); const [msg, setMsg] = useState('');
   const live = run.status !== 'completed'; const alive = useRef(true);
@@ -29,6 +32,8 @@ export function BuildRunDetails({ token, repo, run }: { token: string; repo: str
     setBusy(true); setError('');
     try {
       const j = await buildRunJobs(token, repo, run.id); if (!alive.current) return; setJobs(j);
+      try { const a = await buildArtifacts(token, repo, run.id); if (!alive.current) return; setArtifacts(a); setArtifactError(''); setArtifactsLoaded(true); }
+      catch (e) { if (alive.current) setArtifactError(e instanceof Error ? e.message : 'Could not load artifact metadata.'); }
       const l = await buildRunLog(token, repo, run.id, j); if (!alive.current) return; setLog(l.text); setComplete(l.complete);
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : 'Could not load the build details.'); }
     finally { if (alive.current) setBusy(false); }
@@ -36,6 +41,12 @@ export function BuildRunDetails({ token, repo, run }: { token: string; repo: str
   useEffect(() => { void load(); }, [load, run.status, run.conclusion]);
   useEffect(() => { if (!live) return; const t = window.setInterval(() => void load(), 20000); return () => window.clearInterval(t); }, [live, load]);
 
+  const downloadArtifact = async (artifactId:number) => {
+    setArtifactBusy(true); setMsg('');
+    try { const files = await downloadBuildFiles(token, repo, artifactId); for (const f of files) await platform.saveFile(f.blob, f.name); setMsg(`Saved ${files.map(f=>f.name).join(', ')}.`); }
+    catch(e) { setError(e instanceof Error ? e.message : 'Artifact download failed.'); }
+    finally { setArtifactBusy(false); }
+  };
   const copy = async () => { setMsg(''); try { await copyText(log); setMsg('Log copied.'); } catch (e) { setMsg(e instanceof Error ? e.message : 'Copy failed.'); } };
   const download = async () => {
     setMsg('');
@@ -45,8 +56,13 @@ export function BuildRunDetails({ token, repo, run }: { token: string; repo: str
 
   return (
     <div className="br-details">
+      <div className="br-card br-artifacts">
+        <div className="br-head"><h4>Compiled binary artifacts</h4><span className="br-note">{artifacts.length} available</span></div>
+         {artifactError && <p className="notice error" role="alert">{artifactError}</p>}{artifactsLoaded && !artifacts.length && <p className="br-note">No artifacts have been published for this run yet.</p>}
+        {artifacts.map(a=><div className="br-artifact" key={a.id}><div><strong>{a.name}</strong><small>{(a.size/1024/1024).toFixed(1)} MB · {a.expired?'Expired':'Ready'}</small></div><button className="btn primary" disabled={a.expired||artifactBusy} onClick={()=>void downloadArtifact(a.id)}>{artifactBusy?'Preparing…':a.expired?'Expired':'Download artifact'}</button></div>)}
+      </div>
       <div className="br-card">
-        <div className="br-head"><h4>Build steps</h4><button className="btn" onClick={() => void load()} disabled={busy}>{busy ? 'Loading…' : 'Refresh'}</button></div>
+        <div className="br-head"><h4>Pipeline stages execution</h4><button className="btn" onClick={() => void load()} disabled={busy}>{busy ? 'Loading…' : 'Refresh'}</button></div>
         {error && <div className="notice error" role="alert">{error}</div>}
         {jobs && !jobs.length && <p className="br-note">GitHub has not started a job for this run yet.</p>}
         {jobs?.map((j) => (
@@ -60,7 +76,7 @@ export function BuildRunDetails({ token, repo, run }: { token: string; repo: str
       </div>
       <div className="br-card br-log-box">
         <div className="br-head">
-          <h4>Logs</h4>
+          <h4>Cloud build console</h4>
           <div className="br-actions">
             <button className="btn" onClick={() => void copy()} disabled={!log}>Copy</button>
             <button className="btn" onClick={() => void download()} disabled={!log}>Download</button>
