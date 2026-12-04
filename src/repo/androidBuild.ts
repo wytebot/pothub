@@ -1,6 +1,7 @@
 // Android builds that run inside the user's OWN GitHub repository with the GitHub account they already connected.
 // No backend settings are needed: MonyGist commits a workflow file, starts it, follows the run and downloads the APK/AAB.
 import { unzipSync } from 'fflate';
+import { apiServerUrl, request } from '../security/api';
 import { github, from64, runJobs, jobLog, type Repo, type Run, type Job } from './github';
 import workflowTemplate from '../../.github/workflows/monygist-android-build.yml?raw';
 
@@ -10,6 +11,15 @@ const MARKER = 'MONYGIST_ANDROID_BUILD';
 const enc = encodeURIComponent;
 const encPath = (p: string) => p.split('/').map(enc).join('/');
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+/** Asks the MonyGist server for a short-lived ticket so its signing service will sign this repository's release build. The release key never enters the repository. */
+async function remoteSigning(full: string): Promise<{ endpoint: string; ticket: string } | { note: string }> {
+  const endpoint = apiServerUrl();
+  if (!endpoint) return { note: 'Release signing server is not configured (VITE_API_URL); the build uses the repository secrets or a temporary key.' };
+  try {
+    const t = await request<{ ticket: string }>('/api/android/ticket', { repository: full }, 15_000);
+    return t.ticket ? { endpoint, ticket: t.ticket } : { note: 'The signing server did not return a ticket; the build uses the repository secrets or a temporary key.' };
+  } catch (e) { return { note: `Release signing is unavailable (${e instanceof Error ? e.message : 'unknown error'}); the build uses the repository secrets or a temporary key.` }; }
+}
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 import { PERMISSION_KEYS, type PermissionKey, type StudioConfig } from './studioConfig';
@@ -66,12 +76,14 @@ export async function installAndroidWorkflow(token: string, full: string, branch
   return { defaultBranch, changed };
 }
 
-export async function startAndroidBuild(token: string, full: string, branch: string, o: AndroidBuildOptions): Promise<{ dispatchedAt: number; branch: string; workflowUrl: string }> {
+export async function startAndroidBuild(token: string, full: string, branch: string, o: AndroidBuildOptions): Promise<{ dispatchedAt: number; branch: string; workflowUrl: string; signingNote?: string }> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(full)) throw new Error('Invalid repository name.');
   const ref = branch || (await github<Repo>(token, `/repos/${full}`)).default_branch;
   if (!/^[A-Za-z0-9_./-]{1,120}$/.test(ref) || ref.includes('..')) throw new Error('Invalid branch name.');
   const { changed } = await installAndroidWorkflow(token, full, ref);
   const inputs: Record<string, string> = { output: o.output, build_type: o.buildType, app_name: (o.appName || '').slice(0, 80), app_id: o.appId || '', version_name: o.versionName || '', version_code: o.versionCode || '', checks: (o.checks || []).filter((c) => c === 'tests' || c === 'lint').join(','), android_permissions: (o.androidPermissions || []).filter((permission: AndroidPermission) => PERMISSION_KEYS.includes(permission)).join(',') };
+  let signingNote = '';
+  if (o.buildType === 'release' || o.output !== 'apk') { const sg = await remoteSigning(full); if ('ticket' in sg) { inputs.signing_endpoint = sg.endpoint; inputs.signing_ticket = sg.ticket; } else signingNote = sg.note; }
   if (o.studioConfig) { const cfg = JSON.stringify(o.studioConfig); if (cfg.length > 60000) throw new Error('The Studio settings are too large to send to GitHub. Remove some link rules or shortcuts.'); inputs.studio_config = cfg; }
   const dispatchedAt = Date.now();
   // A brand-new workflow file can take a few seconds before GitHub lets it be started.
@@ -81,7 +93,7 @@ export async function startAndroidBuild(token: string, full: string, branch: str
     catch (e) { lastError = e; if (!(e instanceof Error) || !/404|Not Found|422|does not have|workflow_dispatch/i.test(e.message)) throw explain(e); await sleep(2500); }
   }
   if (lastError) throw new Error(`GitHub has not registered the new build workflow yet. Wait a few seconds and press Build again. (${lastError instanceof Error ? lastError.message : 'dispatch failed'})`);
-  return { dispatchedAt, branch: ref, workflowUrl: `https://github.com/${full}/actions/workflows/${ANDROID_WORKFLOW_FILE}` };
+  return { dispatchedAt, branch: ref, ...(signingNote ? { signingNote } : {}), workflowUrl: `https://github.com/${full}/actions/workflows/${ANDROID_WORKFLOW_FILE}` };
 }
 
 type RawRun = { id: number; name: string; display_title?: string; status: string; conclusion: string | null; head_branch: string; html_url: string; created_at: string; run_started_at?: string | null; updated_at?: string };

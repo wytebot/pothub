@@ -27,6 +27,9 @@ const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^w
 const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /** Configured websites: add a site, verify ownership, allow crawling, then diagnose it, all from one card. */
+/** Blogger and other XML templates reject a <meta> that is not self-closed, so the tag shown and copied always ends with " />" (also when an older server sends it without). */
+const selfClosed = (tag: string) => tag.trim().replace(/\s*\/?>$/, ' />');
+
 export function SiteTools() {
   const [sites, setSites] = useState<Site[]>(loadSites);
   const [siteDraft, setSiteDraft, clearSiteDraft] = useDraftAutosave('monygist.draft.add-site.v1', { url: '', label: '' });
@@ -64,7 +67,7 @@ export function SiteTools() {
   const loadTag = (site: Site) => {
     setTagBusy(b => ({ ...b, [site.id]: true })); setNotes(n => ({ ...n, [site.id]: '' }));
     requestSite<{ tag: string }>(`/api/sites/verify-token?site=${encodeURIComponent(site.url)}`, undefined, 15_000)
-      .then(d => { if (typeof d.tag !== 'string' || !d.tag) throw new Error('The server did not send a tag. Try again.'); setTags(t => ({ ...t, [site.id]: d.tag })); })
+      .then(d => { if (typeof d.tag !== 'string' || !d.tag) throw new Error('The server did not send a tag. Try again.'); setTags(t => ({ ...t, [site.id]: selfClosed(d.tag) })); })
       .catch(e => setNotes(n => ({ ...n, [site.id]: message(e, 'Could not create a verification tag.') })))
       .finally(() => setTagBusy(b => ({ ...b, [site.id]: false })));
   };
