@@ -254,6 +254,7 @@ jobs:
             'wake_lock':['android.permission.WAKE_LOCK'],
             'internet':['android.permission.INTERNET'],
             'network_state':['android.permission.ACCESS_NETWORK_STATE'],
+            'nfc':['android.permission.NFC'],
           }
           tree = ET.parse(manifest); root = tree.getroot()
           existing = {node.get(android+'name') for node in root.findall('uses-permission')}
