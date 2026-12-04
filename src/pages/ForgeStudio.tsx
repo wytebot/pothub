@@ -34,7 +34,6 @@ export function ForgeStudio(p: Props) {
   const [intState, setIntState] = useState<IntegrationState | 'unknown'>('unknown'); const [intBusy, setIntBusy] = useState(false); const [intMsg, setIntMsg] = useState('');
   const scanId = useRef(0);
   const set = <K extends keyof StudioDraft>(k: K, v: StudioDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  useEffect(() => { if (draft.output !== 'apk') set('output', 'apk'); }, [draft.output]);
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list.filter((x) => x !== v), v] : list.filter((x) => x !== v));
   const branch = draft.ref.trim() || selected?.default_branch || 'main';
   const kind: ProjectKind = info?.kind || 'unknown';
@@ -100,7 +99,7 @@ export function ForgeStudio(p: Props) {
       const payload = { schema: 1, generatedAt: new Date().toISOString(), repository: selected.full_name, branch, buildEngine: 'capacitor', permissions: cfg.permissions, features: cfg.features, plugins: cfg.plugins, nativeBridge: cfg.autowire, linkRules: cfg.links, splash: cfg.splash, android: { minSdk: cfg.minSdk, orientation: cfg.orientation, display: cfg.display, predictiveBack: cfg.predictiveBack } };
       const content = JSON.stringify(payload, null, 2) + '\n';
       await commitFiles(token, selected.full_name, branch, [{ path: '.monygist/native-features.json', content }], 'Configure selected Capacitor native features');
-      setIntMsg('Selected native APIs, plugin requirements and Android settings committed to .monygist/native-features.json. Build the Capacitor APK to install the plugins and apply manifest settings.');
+      setIntMsg('Selected native APIs, plugin requirements and Android settings committed to .monygist/native-features.json. Build APK to install the plugins and apply manifest settings.');
     } catch (e) { setIntMsg(e instanceof Error ? e.message : 'Could not commit native feature configuration.'); }
     finally { setIntBusy(false); }
   };
@@ -174,7 +173,7 @@ export function ForgeStudio(p: Props) {
         </div>
         {!!p.compat?.blocking && <label className="studio-check ack"><input type="checkbox" checked={draft.ackCompat} onChange={(e) => set('ackCompat', e.target.checked)} /><span><b>I understand, build anyway.</b><small>I acknowledge that unresolved compatibility findings may cause sign-in, API, deep links or server features to fail. Pothub records this acknowledgement. This does not guarantee those features will work.</small></span></label>}
       </More>
-      <More label="Native features, permissions & integrations" open>
+      <More label="MORE native features and integrations">
         <p className="muted small">Expand only the capabilities your app actually uses. Pothub checks engine compatibility before building.</p>
         {FEATURES.map((f) => { const ok = nativeOk; return <label className={`studio-feature ${ok ? 'ok' : 'warn'}`} key={f.id}><input type="checkbox" disabled={!ok && !draft.features.includes(f.id)} checked={draft.features.includes(f.id)} onChange={(e) => set('features', toggle(draft.features, f.id, e.target.checked))} /><span><b>{f.title} <em className={`studio-badge ${ok ? 'green' : 'amber'}`}>{ok ? 'COMPATIBLE' : kind === 'unknown' ? 'SCAN REQUIRED' : 'NOT COMPATIBLE'}</em></b><small>{f.desc}</small><small className={ok ? 'okline' : 'warnline'}>{ok ? 'Green · Capacitor plugin can be installed and packaged.' : kind === 'unknown' ? 'Red until repository compatibility has been checked.' : 'Red · this repository type cannot receive Capacitor native plugins.'}</small></span></label>; })}
         <p className="muted small">Capacitor source-build bridge (plugins installed when the build succeeds)</p>
@@ -205,8 +204,8 @@ export function ForgeStudio(p: Props) {
     </Card>
 
     <Card title="Screen & gestures" icon="📲">
-      <p className="muted small">Built into the APK at build time.</p>
-      <div className="studio-options"><button className="studio-option selected" aria-pressed="true" disabled><b>Capacitor / native Android</b><small>Only supported APK workflow. Bundles the web app with native Android plugins and Gradle.</small></button></div>
+      <p className="muted small">Built into the APK and AAB at build time.</p>
+      <div className="studio-options"><button className="studio-option selected" aria-pressed="true" disabled><b>Capacitor / native Android</b><small>Only supported APK/AAB workflow. Bundles the web app with native Android plugins and Gradle.</small></button></div>
       <div className="studio-options">{DISPLAYS.map((e) => <button key={e.id} className={`studio-option ${draft.display === e.id ? 'selected' : ''}`} onClick={() => set('display', e.id)} aria-pressed={draft.display === e.id}><b>{e.title}</b><small>{e.desc}</small></button>)}</div>
       <label className="studio-check"><input type="checkbox" checked={draft.predictiveBack} onChange={(e) => set('predictiveBack', e.target.checked)} /><span><b>Predictive back gesture</b><small>Android 13+ shows the back-swipe preview animation. Older phones ignore it.</small></span></label>
       <Field label="Google Play app-signing SHA-256" hint="optional"><input className="mono" value={draft.sha256} onChange={(e) => set('sha256', e.target.value)} placeholder="Play Console → Setup → App signing" autoCapitalize="characters" /></Field>
@@ -233,13 +232,13 @@ export function ForgeStudio(p: Props) {
       <Field label="Extra trusted domains" hint="one per line, https://..."><textarea rows={3} value={draft.trustedDomains} onChange={(e) => set('trustedDomains', e.target.value)} placeholder="https://auth.yourapp.com" /></Field>
       <div className="studio-shortcuts"><div className="row between"><span>App shortcuts <em>(long-press the icon)</em></span><button className="studio-link" disabled={draft.shortcuts.length >= 4} onClick={() => setDraft((d) => ({ ...d, shortcuts: [...d.shortcuts, { name: '', path: '/' }] }))}>+ Add</button></div>
         {draft.shortcuts.map((s, i) => <div className="studio-rule" key={i}><input aria-label="Shortcut name" value={s.name} maxLength={25} onChange={(e) => setDraft((d) => ({ ...d, shortcuts: d.shortcuts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) }))} placeholder="Name" /><input aria-label="Shortcut path" value={s.path} onChange={(e) => setDraft((d) => ({ ...d, shortcuts: d.shortcuts.map((x, j) => (j === i ? { ...x, path: e.target.value } : x)) }))} placeholder="/path" autoCapitalize="none" /><button className="icon-btn" aria-label="Remove shortcut" onClick={() => setDraft((d) => ({ ...d, shortcuts: d.shortcuts.filter((_, j) => j !== i) }))}>✕</button></div>)}</div>
-      <More label="Signing"><p className="muted small">APK builds are signed with a temporary key so the APK installs for testing. For Google Play, add these repository secrets in GitHub (Settings, Secrets and variables, Actions) and builds use your own key: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. The first build adds one workflow file (.github/workflows/{ANDROID_WORKFLOW_FILE}) to your repository and runs on your own free GitHub Actions minutes.</p></More>
+      <More label="Signing"><p className="muted small">Builds are signed with a temporary key so the APK installs for testing. For Google Play, add these repository secrets in GitHub (Settings, Secrets and variables, Actions) and builds use your own key: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. The first build adds one workflow file (.github/workflows/{ANDROID_WORKFLOW_FILE}) to your repository and runs on your own free GitHub Actions minutes.</p></More>
     </Card>
 
     <Card title="Build status" icon="⟳">
       <div className="studio-chips"><span className={`studio-pill ${neverBuilt || repoChanged ? 'warn' : 'ok'}`}>{neverBuilt ? 'No build yet' : repoChanged ? 'APK outdated: repo changed' : 'APK matches repo'}</span><span className={`studio-pill ${settingsCurrent || neverBuilt ? 'ok' : 'warn'}`}>{neverBuilt ? 'Build settings new' : settingsCurrent ? 'Build settings current' : 'Build settings changed'}</span><span className={`studio-pill ${neverBuilt || repoChanged || !settingsCurrent ? 'warn' : 'ok'}`}>{neverBuilt || repoChanged || !settingsCurrent ? 'Build required' : 'Up to date'}</span></div>
     </Card>
 
-    <div className="forge-build-footer forge-build-dock">{p.error && <div className="notice error" role="alert" ref={p.errorRef}><b>Build not started.</b> {p.error}</div>}<button className="btn primary forge-build-btn" disabled={p.busy || scanBusy || !selected} onClick={p.onBuild}>{p.busy ? 'Starting Capacitor APK build…' : '▶ Build APK'}</button></div>
+    <div className="forge-build-footer forge-build-dock">{p.error && <div className="notice error" role="alert" ref={p.errorRef}><b>Build not started.</b> {p.error}</div>}<button className="btn primary forge-build-btn" disabled={p.busy || scanBusy || !selected} onClick={p.onBuild}>{p.busy ? 'Starting build in your repository…' : '▶ ' + (draft.output === 'apk' ? 'Build APK' : draft.output === 'aab' ? 'Build AAB' : 'Build APK & AAB')}</button></div>
   </div>;
 }

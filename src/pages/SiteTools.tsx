@@ -167,9 +167,9 @@ export function SiteTools() {
           </div>}
         </section>
         <section className="stack"><h3>Backlink snippet</h3>
-          <p className="small muted">An optional followed link to MonyGist for a page you control. It is not a ranking guarantee.</p>
-          <pre className="md-code"><code>{backlinkSnippet(site)}</code></pre>
-          <div className="row wrap"><button className="btn" onClick={() => void copy(backlinkSnippet(site), `link-${site.id}`)}>{copied === `link-${site.id}` ? 'Copied!' : 'Copy snippet'}</button></div>
+          <p className="small muted">Optional link snippet for a page you control. Free links use nofollow; Premium links are followed. No ranking guarantee.</p>
+          <pre className="md-code"><code>{backlinkSnippet(site, premium)}</code></pre>
+          <div className="row wrap"><button className="btn" onClick={() => void copy(backlinkSnippet(site, premium), `link-${site.id}`)}>{copied === `link-${site.id}` ? 'Copied!' : 'Copy snippet'}</button></div>
         </section>
       </div>}
     </article>;
