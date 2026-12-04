@@ -7,6 +7,8 @@ import agentScriptTemplate from '../../scripts/monygist-agent.mjs?raw';
 import codelabCommandWorkflowTemplate from '../../.github/workflows/monygist-codelab-command.yml?raw';
 import { notifyDone } from '../notify';
 import { unzipSync, strFromU8 } from 'fflate';
+import { normalizeBranchName } from './branchResolution';
+export { normalizeBranchName } from './branchResolution';
 
 export type Repo = { id: number; name: string; full_name: string; private: boolean; default_branch: string; description?: string; pushed_at?: string };
 export type TreeItem = { path: string; type: 'blob' | 'tree'; sha: string; size?: number; mode?: string };
@@ -79,9 +81,34 @@ export async function listRepos(token: string): Promise<Repo[]> {
   return all;
 }
 
+/** Fetch every branch page. A partial first page can otherwise hide the selected branch. */
 export async function listBranches(token: string, full: string): Promise<string[]> {
-  return (await github<{ name: string }[]>(token, `/repos/${full}/branches?per_page=100`)).map((b) => b.name);
+  const all: string[] = [];
+  for (let page = 1; page <= 100; page++) {
+    const part = await github<{ name: string }[]>(token, `/repos/${full}/branches?per_page=100&page=${page}`);
+    all.push(...part.map((b) => b.name));
+    if (part.length < 100) return all;
+  }
+  throw new Error(`GitHub returned more than 10,000 branches for ${full}; narrow the repository before committing.`);
 }
+
+/** Resolve a branch through GitHub's branch API, then fall back to the Git References API. */
+export async function getBranchHead(token: string, full: string, branch: string): Promise<string> {
+  const name = normalizeBranchName(branch);
+  if (!name) throw new Error('Choose a valid branch before committing.');
+  try {
+    const result = await github<{ commit: { sha: string } }>(token, `/repos/${full}/branches/${enc(name)}`);
+    if (result.commit?.sha) return result.commit.sha;
+    throw new Error(`GitHub returned no commit SHA for branch “${name}”.`);
+  } catch (error) {
+    if (!(error instanceof Error) || !/404/.test(error.message)) throw error;
+    // Git refs is a useful compatibility fallback for branch names containing encoded slashes.
+    const ref = await github<{ object?: { sha?: string } }>(token, `/repos/${full}/git/ref/heads/${encPath(name)}`);
+    if (!ref.object?.sha) throw new Error(`GitHub returned no commit SHA for branch “${name}”.`);
+    return ref.object.sha;
+  }
+}
+
 
 export async function getTree(token: string, full: string, ref: string): Promise<{ tree: TreeItem[]; truncated: boolean }> {
   const t = await github<{ tree: TreeItem[]; truncated?: boolean }>(token, `/repos/${full}/git/trees/${enc(ref)}?recursive=1`);
