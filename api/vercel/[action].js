@@ -93,6 +93,13 @@ export default async function handler(req, res) {
     if (action === 'redeploy') {
       const projectId = String(b.projectId || ''); const name = String(b.name || '');
       if (!ID.test(projectId) || !ID.test(name)) return reply(req, res, 400, { error: 'Invalid project.' });
+      // Check the real Vercel deployment history before spending another deployment.
+      // Leave 20 of the 100/day allowance for pushes, previews and other integrations.
+      const budget = await vercel(token, `/v6/deployments?projectId=${encodeURIComponent(projectId)}&limit=100`, team);
+      const now = Date.now(), dayAgo = now - 86_400_000;
+      const recent = (budget.deployments || []).map(d => Number(d.created || d.createdAt || 0)).map(n => n > 0 && n < 1e12 ? n * 1000 : n).filter(n => n >= dayAgo && n <= now + 60_000);
+      if (recent.length >= 80) return reply(req, res, 429, { error: `Deployment safety limit reached: this project already has ${recent.length} deployments in the last 24 hours. MonyGist pauses manual redeploys at 80 to preserve capacity for automatic deployments.` });
+      if (recent.length && now - Math.max(...recent) < 15 * 60_000) return reply(req, res, 429, { error: 'A deployment was created for this project within the last 15 minutes. Wait before redeploying to avoid duplicate builds.' });
       const list = await vercel(token, `/v6/deployments?projectId=${encodeURIComponent(projectId)}&target=production&state=READY&limit=1`, team);
       const last = (list.deployments || [])[0];
       if (!last?.uid) return reply(req, res, 404, { error: 'No finished production deployment was found to redeploy. Push a commit to build one first.' });
