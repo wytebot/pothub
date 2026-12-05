@@ -1414,3 +1414,48 @@ button, .btn, .nav-link, .icon-btn, .select-btn { touch-action: manipulation; }
 .forge-empty{display:grid;gap:8px}
 .forge-empty h3,.forge-empty p{margin:0}
 @media(max-width:480px){.forge-history-head{align-items:stretch}.forge-history-head>.btn{width:100%}.forge-run-metrics{grid-template-columns:1fr 1fr}.forge-artifact{align-items:flex-start;flex-direction:column}.forge-artifact .btn{width:100%}.forge-pipeline-bottom{gap:7px}.forge-pipeline-bottom>span:nth-child(2){margin-left:0}}
+
+.cl-devtools-ksgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cl-devtools-ksgrid label,.cl-devtools-file{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:13px;min-width:0}
+.cl-devtools-ksgrid input,.cl-devtools-ksgrid select,.cl-devtools-file input{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--border);border-radius:10px;padding:10px 11px;background:var(--surface2);color:var(--text)}
+.cl-devtools-ksgrid p{grid-column:1/-1}
+@media(max-width:600px){.cl-devtools-ksgrid{grid-template-columns:1fr}}
+
+/* Codelab commit history: readable full commit messages, never single-line ellipses. */
+.cl2 .history-list { min-height:0; max-height:min(72vh,760px); overflow:auto; }
+.cl2 .history-list .history-item { display:flex; flex-direction:column; align-items:stretch; gap:8px; min-width:0; width:100%; white-space:normal; overflow:visible; padding:13px; }
+.cl2 .history-list .history-item strong { display:block; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; line-height:1.45; font-size:13px; }
+.cl2 .history-list .history-item small { white-space:normal; overflow-wrap:anywhere; line-height:1.4; }
+.history-item-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
+.history-item-actions code { color:var(--muted); font-size:11px; }
+.history-item-actions a { font-size:12px; }
+.cl-revert-dialog { width:min(720px,calc(100vw - 24px)); max-width:720px; }
+.cl-revert-list { display:grid; gap:7px; max-height:min(58vh,560px); overflow:auto; padding:2px; }
+.cl-revert-option { display:flex; align-items:flex-start; gap:10px; min-width:0; padding:11px; border:1px solid var(--border); border-radius:11px; background:var(--surface2); cursor:pointer; }
+.cl-revert-option.selected { border-color:var(--accent); background:var(--accent-soft,var(--surface2)); }
+.cl-revert-option input { flex:0 0 auto; width:18px; height:18px; margin-top:3px; }
+.cl-revert-copy { display:grid; gap:5px; min-width:0; flex:1; }
+.cl-revert-copy strong { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.4; font-size:13px; }
+.cl-revert-copy small,.cl-revert-copy code { color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
+.cl-revert-option>a { flex:0 0 auto; font-size:12px; }
+
+/* Minimal Termux surface: terminal output, composer, and the vertical command menu only. */
+.cl-ws-termux { min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display:flex; flex-direction:column; }
+.cl-ws-termux>.cl-head { display:none!important; }
+.cl2 .codelab-termux:not(.tool-hidden) { display:flex; flex:1 1 auto; min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px); height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px); margin:0; padding:0; gap:0; border:0; border-radius:0; background:#080a0d; box-shadow:none; overflow:visible; }
+.cl2 .codelab-termux .termux-output { flex:1 1 auto; min-height:0; max-height:none; height:auto; overflow:auto; border:0; border-radius:0; padding:14px 13px 18px; background:#080a0d; color:#d6e2dc; font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.cl2 .codelab-termux .termux-output pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+.cl2 .codelab-termux .termux-composer { position:sticky; bottom:0; flex:0 0 auto; gap:7px; padding:9px; padding-bottom:max(9px,env(safe-area-inset-bottom)); border:1px solid #29352f; border-radius:14px; margin:0 9px 9px; background:#101713; }
+.cl2 .codelab-termux .termux-composer>span { color:#8ed6a2; padding:0 3px; }
+.cl2 .codelab-termux .termux-composer input { min-height:42px; padding:7px 3px; color:#e4eee7; font-size:16px; background:transparent; }
+.cl2 .codelab-termux .termux-composer input::placeholder { color:#74847a; }
+.termux-send { min-height:40px; padding:0 15px; }
+.termux-menu-wrap { position:relative; flex:0 0 auto; }
+.termux-more { display:grid; place-items:center; width:40px; height:40px; border:1px solid #34433a; border-radius:10px; background:#18221b; color:#d6e2dc; cursor:pointer; }
+.termux-more svg { transform:rotate(90deg); }
+.termux-command-menu { position:absolute; z-index:90; right:0; bottom:calc(100% + 9px); width:min(330px,calc(100vw - 30px)); max-height:min(62vh,520px); overflow:auto; padding:6px; border:1px solid #34433a; border-radius:13px; background:#111a14; box-shadow:0 18px 55px rgba(0,0,0,.55); }
+.termux-command-menu button { display:grid; gap:4px; width:100%; min-width:0; padding:10px; border:0; border-radius:8px; text-align:left; background:transparent; color:#dce8df; cursor:pointer; }
+.termux-command-menu button:hover { background:#1c2a20; }
+.termux-command-menu span { font-size:12px; font-weight:650; }
+.termux-command-menu code { color:#8fbd9b; font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:normal; overflow-wrap:anywhere; }
+@media(max-width:760px) { .cl-ws-termux { margin:0 -12px; } .cl2 .codelab-termux .termux-composer { margin:0 7px 7px; } }
