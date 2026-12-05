@@ -69,22 +69,46 @@ export function testRegex(input: string, flags: string): string {
   const lines = matches.map(m => `Match: ${m[0]}${m.index !== undefined ? ` · index ${m.index}` : ''}`);
   return matches.length >= 500 ? `${lines.join('\n')}\n(Showing the first 500 matches.)` : lines.join('\n');
 }
-export function generateAndroidSigningSetup(): string {
+export interface AndroidKeystoreOptions {
+  filename: string; alias: string; owner: string; organization: string; unit: string;
+  city: string; state: string; country: string; validityYears: number; keySize: 2048 | 3072 | 4096;
+}
+const shQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+const dnEscape = (value: string) => value.replace(/[\\\\,+\"<>;=#]/g, ch => `\\${ch}`).replace(/^ | $/g, ' ');
+export function generateAndroidSigningSetup(options: AndroidKeystoreOptions = {
+  filename: 'release-key.jks', alias: 'app-release', owner: '', organization: '', unit: '',
+  city: '', state: '', country: 'NG', validityYears: 25, keySize: 4096,
+}): string {
+  const filename = options.filename.trim() || 'release-key.jks';
+  if (!/^[A-Za-z0-9_.-]+\.(jks|keystore)$/i.test(filename)) throw new Error('Use a simple .jks or .keystore filename.');
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(options.alias.trim())) throw new Error('Alias must contain 1–64 letters, numbers, dots, underscores or hyphens.');
+  if (!/^[A-Z]{2}$/.test(options.country.trim())) throw new Error('Country must be a two-letter ISO code, such as NG or US.');
+  if (!Number.isInteger(options.validityYears) || options.validityYears < 1 || options.validityYears > 100) throw new Error('Validity must be between 1 and 100 years.');
+  const dn = [`CN=${options.owner}`, `OU=${options.unit}`, `O=${options.organization}`, `L=${options.city}`, `ST=${options.state}`, `C=${options.country}`].map(x => { const i = x.indexOf('='); return x.slice(0, i + 1) + dnEscape(x.slice(i + 1)); })
+    .filter(x => !x.endsWith('=')).join(',');
   return `#!/usr/bin/env bash
 set -euo pipefail
-
-# Local release keystore generator. This script does not upload or transmit your key.
-read -r -p \"Keystore filename [release-key.jks]: \" KEYSTORE
-KEYSTORE=\${KEYSTORE:-release-key.jks}
-read -r -p \"Key alias [app-release]: \" ALIAS
-ALIAS=\${ALIAS:-app-release}
-if [[ -e \"$KEYSTORE\" ]]; then echo \"Refusing to overwrite existing key file: $KEYSTORE\" >&2; exit 1; fi
-keytool -genkeypair -v -keystore \"$KEYSTORE\" -alias \"$ALIAS\" -keyalg RSA -keysize 3072 -validity 10000
-echo \"\nCreated keystore: $KEYSTORE\"
-keytool -list -v -keystore \"$KEYSTORE\" -alias \"$ALIAS\" | grep -E 'SHA256:|SHA-256:' || true
-echo \"\nSecure backup: copy this file and its password to separate safe locations. Never commit it.\"
-echo \"\nBase64 for CI secret (local command; output is sensitive):\"
-base64 < \"$KEYSTORE\" | tr -d '\\n'; echo
+# Creates a local Android signing keystore. No key or password is uploaded.
+command -v keytool >/dev/null 2>&1 || { echo 'Install JDK 17+ (keytool) first.' >&2; exit 1; }
+KEYSTORE=${shQuote(filename)}
+ALIAS=${shQuote(options.alias.trim())}
+if [[ -e "$KEYSTORE" ]]; then echo "Refusing to overwrite existing key file: $KEYSTORE" >&2; exit 1; fi
+read -r -s -p "Choose a strong keystore password (min 6 chars): " STORE_PASS; echo
+[[ \${#STORE_PASS} -ge 6 ]] || { echo 'Password must be at least 6 characters.' >&2; exit 1; }
+read -r -s -p "Confirm keystore password: " STORE_CONFIRM; echo
+[[ "$STORE_PASS" == "$STORE_CONFIRM" ]] || { echo 'Passwords do not match.' >&2; exit 1; }
+read -r -s -p "Key password (Enter to reuse keystore password): " KEY_PASS; echo
+KEY_PASS=\${KEY_PASS:-$STORE_PASS}
+export STORE_PASS KEY_PASS
+keytool -genkeypair -v -keystore "$KEYSTORE" -storetype JKS -storepass:env STORE_PASS -keypass:env KEY_PASS \\
+  -alias "$ALIAS" -keyalg RSA -keysize ${options.keySize} -sigalg SHA256withRSA -validity ${options.validityYears * 365} \\
+  -dname ${shQuote(dn || 'CN=Android Release, C=NG')} -noprompt
+chmod 600 "$KEYSTORE"
+echo "Created: $KEYSTORE"
+keytool -list -v -keystore "$KEYSTORE" -storepass:env STORE_PASS -alias "$ALIAS" | grep -E 'SHA256:|SHA-256:' || true
+echo "Back up this file and both passwords securely. Never commit it."
+echo "Base64 (sensitive; copy directly into your CI secret):"
+base64 < "$KEYSTORE" | tr -d '\\n'; echo
 `;
 }
 

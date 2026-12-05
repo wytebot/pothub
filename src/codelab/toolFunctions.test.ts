@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base64Decode, base64Encode, convertColor, convertTimestamp, decodeJwt, formatJson, generateUuid, htmlEscape, htmlUnescape, minifyCss, redactEnv, testRegex, urlDecode, urlEncode } from './toolFunctions';
+import { base64Decode, base64Encode, convertColor, convertTimestamp, decodeJwt, formatJson, generateAndroidSigningSetup, generateUuid, htmlEscape, htmlUnescape, minifyCss, redactEnv, testRegex, urlDecode, urlEncode } from './toolFunctions';
 
 describe('Codelab local tools', () => {
   it('formats/minifies JSON and rejects malformed input', () => {
@@ -15,6 +15,14 @@ describe('Codelab local tools', () => {
     const result = decodeJwt(token); expect(result).toContain('sub'); expect(result).toContain('Signature: not verified'); expect(() => decodeJwt('bad')).toThrow();
   });
   it('calculates SHA-256 locally', async () => { const { sha256 } = await import('./toolFunctions'); expect(await sha256('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'); });
+  it('generates a parameterized, password-prompting Android keystore script and validates fields', () => {
+    const script = generateAndroidSigningSetup({ filename: 'prod.jks', alias: 'prod-key', owner: 'Wyte', organization: 'Wytelab', unit: 'Engineering', city: 'Lagos', state: 'Lagos', country: 'NG', validityYears: 30, keySize: 4096 });
+    expect(script).toContain('-keysize 4096');
+    expect(script).toContain('-dname');
+    expect(script).toContain('read -r -s');
+    expect(script).toContain('prod.jks');
+    expect(() => generateAndroidSigningSetup({ filename: '../bad.jks', alias: 'x', owner: '', organization: '', unit: '', city: '', state: '', country: 'NG', validityYears: 25, keySize: 4096 })).toThrow();
+  });
   it('generates UUID format and multiple UUIDs', () => { const result = generateUuid(2).split('\n'); expect(result).toHaveLength(2); expect(result.every(x => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x))).toBe(true); });
   it('matches regex and handles no-match cases', () => { expect(testRegex('a+\nbaa', 'g')).toContain('Match: aa'); expect(testRegex('z\nabc', 'g')).toBe('No matches'); });
   it('escapes HTML and round-trips supported entities', () => { const v = '<a & "x">'; expect(htmlUnescape(htmlEscape(v))).toBe(v); });
