@@ -6,6 +6,11 @@ import { vcRedeploy, loadVercelToken, saveVercelToken, clearVercelToken, vcProje
 
 const TARGETS = ['production','preview','development'];
 type Type = VcEnvType;
+const DEPLOY_GUARD_KEY = 'monygist.vercel.deploy-guard.v1';
+function readDeployGuard(): { times: number[]; projects: Record<string, number> } {
+  try { const v = JSON.parse(localStorage.getItem(DEPLOY_GUARD_KEY) || '{}'); return { times: Array.isArray(v.times) ? v.times.filter((n: unknown) => typeof n === 'number' && n > Date.now() - 86_400_000) : [], projects: v.projects && typeof v.projects === 'object' ? v.projects : {} }; }
+  catch { return { times: [], projects: {} }; }
+}
 const NO_SENSITIVE_DEV = (t: Type, list: string[]) => t === 'sensitive' ? list.filter(x => x !== 'development') : list;
 export function VercelBackend() {
   const dialog=useDialog(); const requestSeq=useRef(0);
@@ -22,7 +27,22 @@ export function VercelBackend() {
   const reset=()=>{setEditing(null);setName('');setValue('');setType('sensitive');setOrigType('');setTargets(TARGETS);setComment('');};
   const changeType=(t:Type)=>{setType(t);setTargets(old=>NO_SENSITIVE_DEV(t,old));};
   const submit=async()=>{if(!token||!project||!name.trim()||!targets.length)return;if(!editing&&!value)return;const tg=NO_SENSITIVE_DEV(type,targets);if(!tg.length){setError('Sensitive variables cannot be used in Development. Pick Production or Preview.');return;}setBusy(true);setError('');setNote('');try{const dup=editing?null:vars.find(v=>v.key===name.trim())||null;if(editing)await vcEnvUpdate(token,project.id,project.team,editing.id,name.trim(),value,type,tg,comment,type!==origType);else if(dup)await vcEnvUpdate(token,project.id,project.team,dup.id,name.trim(),value,type,tg,comment,dup.type!==type);else await vcEnvCreate(token,project.id,project.team,name.trim(),value,type,tg,comment);setNote(`${editing?'Variable updated':'Variable created'}. Redeploy the project for it to take effect.`);reset();setModal(null);setVars(await vcEnvList(token,project.id,project.team));}catch(e){setError(e instanceof Error?e.message:'Could not save variable.');}finally{setBusy(false);}};
-  const redeploy=async()=>{if(!token||!project)return;if(!await dialog.confirm(`Redeploy ${project.name} to production now? It rebuilds the latest production deployment with the current environment variables.`,{title:'Redeploy to production'}))return;setBusy(true);setError('');setNote('Starting redeploy…');try{const d=await vcRedeploy(token,project);setNote(`Redeploy started (${(d.state||'queued').toLowerCase()}). ${d.url?`https://${d.url}`:''} Builds take a minute or two.`);}catch(e){setNote('');setError(e instanceof Error?e.message:'Could not start the redeploy.');}finally{setBusy(false);}};
+  const redeploy=async()=>{
+    if(!token||!project)return;
+    const now=Date.now(), guard=readDeployGuard(), recent=guard.times.filter(t=>now-t<86_400_000);
+    const lastProject=Number(guard.projects[project.id]||0), waitMs=15*60_000-(now-lastProject);
+    if(waitMs>0){setError(`This project was redeployed recently. Wait about ${Math.ceil(waitMs/60_000)} minute(s) before another redeploy.`);return;}
+    if(recent.length>=80){setError('Daily safety limit reached: MonyGist pauses manual redeploys after 80 requests in 24 hours to leave headroom for automatic deployments. Try again after the oldest request expires.');return;}
+    if(!await dialog.confirm(`Redeploy ${project.name} to production now? Manual redeploys are rate-limited to one per project every 15 minutes, with an 80-per-24-hour safety budget.`,{title:'Redeploy to production'}))return;
+    setBusy(true);setError('');setNote('Starting redeploy…');
+    try{
+      const d=await vcRedeploy(token,project);
+      const next={times:[...recent,now],projects:{...guard.projects,[project.id]:now}};
+      try{localStorage.setItem(DEPLOY_GUARD_KEY,JSON.stringify(next));}catch{/* Vercel still enforces its own platform limits */}
+      setNote(`Redeploy started (${(d.state||'queued').toLowerCase()}). ${d.url?`https://${d.url}`:''} The local safety budget now has ${Math.max(0,79-recent.length)} manual redeploy request(s) remaining in this 24-hour window.`);
+    }catch(e){setNote('');setError(e instanceof Error?e.message:'Could not start the redeploy.');}
+    finally{setBusy(false);}
+  };
   const edit=(v:VcEnvVariable)=>{setError('');const t:Type=v.type==='plain'?'plain':v.type==='encrypted'?'encrypted':'sensitive';setModal('edit');setEditing(v);setName(v.key);setValue(v.type==='plain'?(v.value??''):'');setType(t);setOrigType(t);setTargets(v.targets.filter(x=>TARGETS.includes(x)));setComment(v.comment);};
   const importEnv=async()=>{if(!token||!project)return;const {entries,invalidLines}=parseEnvText(importText);if(invalidLines.length){setError(`Invalid .env line(s): ${invalidLines.map(n=>`Line ${n}`).join(', ')}`);return;}if(!entries.length){setError('No KEY=value lines detected.');return;}if(!await dialog.confirm(`Import ${entries.length} entries into project ${project.name}?`,{title:'Bulk import environment variables'}))return;setBusy(true);const errors:string[]=[];let saved=0;try{for(const item of entries){try{const existing=vars.find(v=>v.key===item.name);const sensitive=/(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE|AUTH|CERT|COOKIE)/i.test(item.name);const t:Type=sensitive?'sensitive':'plain';const tg=NO_SENSITIVE_DEV(t,TARGETS);if(existing)await vcEnvUpdate(token,project.id,project.team,existing.id,item.name,item.value,t,tg,'Imported from .env',existing.type!==t);else await vcEnvCreate(token,project.id,project.team,item.name,item.value,t,tg,'Imported from .env');saved++;}catch(e){errors.push(`${item.name}: ${e instanceof Error?e.message:'failed'}`);}}setNote(`Imported ${saved}/${entries.length}${errors.length?`. Errors: ${errors.join(' · ')}`:'. Redeploy the project for changes to take effect.'}`);if(!errors.length){setModal(null);setImportText('');}await refresh();}finally{setBusy(false);}};
     const remove=async(v:VcEnvVariable)=>{if(!token||!project||!await dialog.confirm(`Delete ${v.key} from this Vercel project?`,{title:'Delete Vercel variable',danger:true}))return;setBusy(true);try{await vcEnvDelete(token,project.id,project.team,v.id);setVars(x=>x.filter(z=>z.id!==v.id));setNote(`${v.key} deleted.`);}catch(e){setError(e instanceof Error?e.message:'Could not delete variable.');}finally{setBusy(false);}};
