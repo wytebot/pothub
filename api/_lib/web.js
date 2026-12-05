@@ -68,6 +68,66 @@ export async function fetchHtml(raw, { maxBytes = 400_000, budgetMs = 9_000, res
   return null;
 }
 
+/**
+ * Check a bounded set of page links without following unsafe/private redirects.
+ * HEAD is preferred; GET with a tiny range is used when servers reject HEAD.
+ * Only definite 4xx failures (excluding auth/rate-limit responses) are called broken.
+ */
+export async function auditPageLinks(html, baseUrl, { maxLinks = 40, concurrency = 4, budgetMs = 12_000, resolve = lookupAll, fetcher = fetch } = {}) {
+  const base = await safeUrl(baseUrl, resolve);
+  if (!base) return { discovered: 0, checked: 0, truncated: false, links: [] };
+  const hrefs = new Set();
+  for (const match of String(html).matchAll(/<a\b[^>]*>/gi)) {
+    const href = attr(match[0], 'href');
+    if (!href || /^(?:#|mailto:|tel:|javascript:|data:)/i.test(href.trim())) continue;
+    try {
+      const u = new URL(href, base);
+      if (!/^https?:$/.test(u.protocol) || u.username || u.password) continue;
+      u.hash = '';
+      hrefs.add(u.toString());
+    } catch { /* ignore malformed anchors */ }
+  }
+  const all = [...hrefs];
+  const targets = all.slice(0, Math.max(1, Math.min(80, maxLinks)));
+  const deadline = Date.now() + Math.max(1000, budgetMs);
+  const results = new Array(targets.length);
+  let cursor = 0;
+  async function probe(raw) {
+    let url = await safeUrl(raw, resolve);
+    for (let hop = 0; url && hop <= 3 && Date.now() < deadline; hop++) {
+      const left = deadline - Date.now();
+      if (left < 250) return { url: raw, status: 0, state: 'unknown', reason: 'Time budget reached' };
+      let response;
+      try {
+        response = await fetcher(url.toString(), { method: 'HEAD', headers: { 'User-Agent': 'PothubSiteCheck/1.0 (+https://pothub-self.vercel.app)', Accept: '*/*' }, redirect: 'manual', signal: AbortSignal.timeout(Math.min(3500, left)) });
+        if (response.status === 405 || response.status === 501) response = await fetcher(url.toString(), { method: 'GET', headers: { 'User-Agent': 'PothubSiteCheck/1.0 (+https://pothub-self.vercel.app)', Accept: '*/*', Range: 'bytes=0-0' }, redirect: 'manual', signal: AbortSignal.timeout(Math.min(3500, Math.max(250, deadline - Date.now()))) });
+      } catch (error) {
+        return { url: raw, status: 0, state: 'unknown', reason: error?.name === 'TimeoutError' ? 'Request timed out' : 'Network or DNS error' };
+      }
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        if (!location) return { url: raw, status: response.status, state: 'unknown', reason: 'Redirect without a location' };
+        try { url = await safeUrl(new URL(location, url).toString(), resolve); } catch { url = null; }
+        if (!url) return { url: raw, status: response.status, state: 'unsafe', reason: 'Redirect target was not a public HTTP(S) address' };
+        continue;
+      }
+      const status = response.status;
+      const broken = (status >= 400 && status < 500 && ![401, 403, 429].includes(status));
+      return { url: raw, status, state: broken ? 'broken' : status >= 500 ? 'server-error' : status === 401 || status === 403 || status === 429 ? 'restricted' : 'ok', reason: broken ? 'Destination returned an HTTP client error' : status >= 500 ? 'Destination returned a server error' : status === 401 || status === 403 || status === 429 ? 'Destination blocks automated checks' : 'Responded successfully' };
+    }
+    return { url: raw, status: 0, state: 'unknown', reason: 'Redirect limit or time budget reached' };
+  }
+  async function worker() {
+    while (true) {
+      const index = cursor++;
+      if (index >= targets.length) return;
+      results[index] = await probe(targets[index]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, () => worker()));
+  return { discovered: all.length, checked: results.filter(Boolean).length, truncated: all.length > targets.length, links: results.filter(Boolean) };
+}
+
 // ---- ownership tag
 const secret = () => process.env.SITE_VERIFY_SECRET || process.env.GITHUB_CLIENT_SECRET || '';
 /** Stable per account and host; only this signed-in account can obtain it. Nothing is stored, the server recomputes it. */
@@ -118,6 +178,22 @@ function bodyText(fragment, dropHeader) {
   const out = [];
   for (const l of decode(t).split('\n')) { const x = l.replace(/[ \t\u00a0]+/g, ' ').trim(); if (x.length >= 3 && x !== out[out.length - 1]) out.push(x); }
   return out.join('\n');
+}
+
+/** Deterministic HTML checks surfaced alongside the text-based diagnosis. */
+export function extractTechnicalAudit(html) {
+  const source = String(html || '');
+  const images = [...source.matchAll(/<img\b[^>]*>/gi)].map(m => m[0]);
+  const headings = [...source.matchAll(/<h1\b[^>]*>/gi)].length;
+  const description = [...source.matchAll(/<meta\b[^>]*>/gi)].some(m => {
+    const name = (attr(m[0], 'name') || '').toLowerCase();
+    return name === 'description' && !!attr(m[0], 'content')?.trim();
+  });
+  const viewport = [...source.matchAll(/<meta\b[^>]*>/gi)].some(m => (attr(m[0], 'name') || '').toLowerCase() === 'viewport');
+  const noindex = [...source.matchAll(/<meta\b[^>]*>/gi)].some(m => (attr(m[0], 'name') || '').toLowerCase() === 'robots' && /noindex/i.test(attr(m[0], 'content') || ''));
+  const missingAlt = images.filter(tag => attr(tag, 'alt') === undefined || attr(tag, 'alt')?.trim() === '').length;
+  const canonical = [...source.matchAll(/<link\b[^>]*>/gi)].some(m => /canonical/i.test(attr(m[0], 'rel') || '') && !!attr(m[0], 'href'));
+  return { imageCount: images.length, missingAlt, h1Count: headings, hasMetaDescription: description, hasViewport: viewport, noindex, hasCanonical: canonical };
 }
 
 /** { url, title, description, text } for the diagnosis report. */

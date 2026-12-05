@@ -3,11 +3,11 @@ import { request, requestSite } from '../security/api';
 import { useDraftAutosave } from '../hooks/useDraftAutosave';
 import { auth } from '../firebase';
 import { Icon } from '../ui/Icon';
-import { analyze, backlinkSnippet, safeLabel, type Page, type Site } from './siteDiagnosis';
+import { analyze, backlinkSnippet, safeLabel, type Page, type Site, type LinkAudit, type TechnicalAudit } from './siteDiagnosis';
 
 const KEY = 'pothub.sites.v1';
 const REPORT_KEY = 'pothub.site-diagnosis.session.v2';
-type Report = Page & { siteLabel?: string };
+type Report = Page & { siteLabel?: string; links?: LinkAudit; technical?: TechnicalAudit };
 
 function loadSites(): Site[] {
   try {
@@ -122,10 +122,10 @@ export function SiteTools() {
   async function diagnose(site: Site) {
     busyWith(site.id, 'diagnose'); note(site.id, '');
     try {
-      const data = await requestSite<{ pages: Page[] }>('/api/sites/diagnose', { url: site.url }, 28_000);
+      const data = await requestSite<{ pages: Page[]; links?: LinkAudit; technical?: TechnicalAudit }>('/api/sites/diagnose', { url: site.url }, 28_000);
       const page = data.pages?.[0];
       if (!page || typeof page.url !== 'string' || typeof page.text !== 'string') throw new Error('No readable page content was returned.');
-      setReports(r => ({ ...r, [site.id]: { ...page, siteLabel: site.label } }));
+      setReports(r => ({ ...r, [site.id]: { ...page, links: data.links, technical: data.technical, siteLabel: site.label } }));
       setAnalysisSiteId(site.id);
     } catch (e) {
       const m = message(e, 'Diagnosis failed.');
@@ -136,7 +136,7 @@ export function SiteTools() {
 
   const card = (site: Site) => {
     const isOpen = openId === site.id; const tag = tags[site.id]; const report = reports[site.id]; const busy = working[site.id];
-    const checks = report ? analyze(report) : []; const passed = checks.filter(c => c.ok).length;
+    const checks = report ? analyze(report, report.technical, report.links) : []; const passed = checks.filter(c => c.ok).length;
     return <article className="notice stack site-card" key={site.id}>
       <div className="row between wrap">
         <strong>{site.label} <span className={`chip ${site.verified ? 'success' : 'warn'}`}>{site.verified ? 'Verified' : 'Not verified'}</span></strong>
@@ -180,7 +180,7 @@ export function SiteTools() {
 
   const analysisSite = sites.find(site => site.id === analysisSiteId);
   const analysisReport = analysisSite ? reports[analysisSite.id] : undefined;
-  const analysisChecks = analysisReport ? analyze(analysisReport) : [];
+  const analysisChecks = analysisReport ? analyze(analysisReport, analysisReport.technical, analysisReport.links) : [];
   const analysisPassed = analysisChecks.filter(check => check.ok).length;
   const analysisPercent = analysisChecks.length ? Math.round(analysisPassed / analysisChecks.length * 100) : 0;
 
@@ -200,6 +200,11 @@ export function SiteTools() {
         </div>
         <div className="site-analysis-grid"><article className="site-analytics-card"><h3>Signal performance</h3>{analysisChecks.map((check)=><div className="site-metric-bar" key={check.name}><div><span>{check.name}</span><strong>{check.ok ? 'Pass' : 'Review'}</strong></div><div className="diagnosis-bar"><span style={{width:check.ok?'100%':'28%',background:check.ok?'#22c55e':'#e5a93d'}}/></div></div>)}</article>
           <article className="site-analytics-card"><h3>Analysis breakdown</h3><div className="site-breakdown"><div className="site-breakdown-donut" style={{background:`conic-gradient(#22c55e 0deg ${analysisPercent*3.6}deg, #e5a93d ${analysisPercent*3.6}deg 360deg)`}}><div><strong>{analysisChecks.length}</strong><small>signals</small></div></div><div className="site-breakdown-legend"><span><i className="good-dot"/> Passed <b>{analysisPassed}</b></span><span><i className="warn-dot"/> Review <b>{analysisChecks.length-analysisPassed}</b></span></div></div><p className="muted small">These indicators are diagnostic heuristics, not search ranking predictions.</p></article></div>
+        {analysisReport.links && <article className="site-analytics-card site-link-audit"><div className="row between wrap"><div><h3>Dead-link report</h3><p className="muted small">Checked {analysisReport.links.checked} of {analysisReport.links.discovered} links found on the home page.</p></div><div className="site-indicator-row"><span className="site-indicator good">{analysisReport.links.links.filter(x=>x.state==='ok').length} healthy</span><span className="site-indicator warn">{analysisReport.links.links.filter(x=>x.state==='broken').length} broken</span></div></div>
+          {analysisReport.links.truncated && <p className="notice">The report is capped at 40 unique links to keep checks safe and responsive. Run again for a fresh sample.</p>}
+          {analysisReport.links.links.length===0 ? <p className="muted small">No eligible HTTP/HTTPS links were found on this page.</p> : <div className="site-link-list">{analysisReport.links.links.map((link,i)=><div className="site-link-row" key={`${link.url}-${i}`}><span className={`site-link-state ${link.state}`}>{link.state==='ok'?'OK':link.state==='broken'?'Broken':link.state==='server-error'?'Server error':link.state==='restricted'?'Restricted':link.state==='unsafe'?'Unsafe redirect':'Unverified'}</span><div className="site-link-target"><a href={link.url} target="_blank" rel="noopener noreferrer">{link.url}</a><small>{link.status ? `HTTP ${link.status}` : 'No HTTP status'} · {link.reason}</small></div><button className="btn" onClick={()=>void copy(link.url,`dead-${i}`)}>{copied===`dead-${i}`?'Copied':'Copy URL'}</button></div>)}</div>}
+        </article>}
+        {analysisReport.technical && <article className="site-analytics-card"><h3>Technical page checks</h3><div className="site-technical-grid"><div><strong>{analysisReport.technical.imageCount}</strong><small>Images</small></div><div><strong>{analysisReport.technical.missingAlt}</strong><small>Missing alt</small></div><div><strong>{analysisReport.technical.h1Count}</strong><small>H1 headings</small></div><div><strong>{analysisReport.technical.hasMetaDescription?'Yes':'No'}</strong><small>Meta description</small></div><div><strong>{analysisReport.technical.hasViewport?'Yes':'No'}</strong><small>Viewport</small></div><div><strong>{analysisReport.technical.noindex?'Yes':'No'}</strong><small>Noindex</small></div></div></article>}
         <article className="site-analytics-card"><h3>Detailed findings</h3><div className="site-findings">{analysisChecks.map(check=><details key={check.name}><summary><span className={`site-finding-icon ${check.ok?'ok':'review'}`}>{check.ok?'✓':'!'}</span><span>{check.name}</span><span className={`chip ${check.ok?'success':'warn'}`}>{check.ok?'Passed':'Review'}</span></summary><p>{check.detail}</p>{!check.ok&&<p className="muted">Recommendation: {check.recommendation}</p>}</details>)}</div></article>
       </>}
     </section>}

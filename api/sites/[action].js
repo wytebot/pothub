@@ -2,7 +2,7 @@
 // Routes: GET /api/sites/verify-token?site=URL, POST /api/sites/verify, POST /api/sites/diagnose
 import { bodyOf, limited, reply } from '../_lib/http.js';
 import { identify } from '../_lib/auth.js';
-import { checkSite, extractPage, safeUrl, verificationTag, verificationToken } from '../_lib/web.js';
+import { auditPageLinks, checkSite, extractPage, extractTechnicalAudit, safeUrl, verificationTag, verificationToken } from '../_lib/web.js';
 
 export const config = { maxDuration: 30 };
 
@@ -24,7 +24,8 @@ export default async function handler(req, res) {
       const b = bodyOf(req); const check = await checkSite(who.uid, typeof b.url === 'string' ? b.url : '');
       if (!check.ok) return reply(req, res, check.status, { error: check.error });
       if (action === 'verify') return reply(req, res, 200, { verified: true, host: check.host });
-      return reply(req, res, 200, { pages: [extractPage(check.page.body, check.page.url)] });
+      const links = await auditPageLinks(check.page.body, check.page.url, { maxLinks: 40, concurrency: 4, budgetMs: 12_000 });
+      return reply(req, res, 200, { pages: [extractPage(check.page.body, check.page.url)], links, technical: extractTechnicalAudit(check.page.body) });
     }
     return reply(req, res, 404, { error: 'not found' });
   } catch {

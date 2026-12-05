@@ -1459,3 +1459,15 @@ button, .btn, .nav-link, .icon-btn, .select-btn { touch-action: manipulation; }
 .termux-command-menu span { font-size:12px; font-weight:650; }
 .termux-command-menu code { color:#8fbd9b; font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:normal; overflow-wrap:anywhere; }
 @media(max-width:760px) { .cl-ws-termux { margin:0 -12px; } .cl2 .codelab-termux .termux-composer { margin:0 7px 7px; } }
+
+/* Developer tools: signing form and file-based encoding controls */
+.devtools-keystore-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.devtools-keystore-grid label{display:grid;gap:6px;color:var(--muted,#8b93a5);font-size:.86rem}
+.devtools-keystore-grid input,.devtools-keystore-grid select{width:100%;min-width:0}
+.devtools-keystore-form .muted{margin:12px 0 0}
+.devtools-input-label input[type=file]{display:block;width:100%;margin-top:8px;padding:10px;border:1px dashed var(--border,#394152);border-radius:10px;background:var(--panel,#171b24);color:var(--text,#f5f6f8)}
+@media(max-width:640px){.devtools-keystore-grid{grid-template-columns:1fr}}
+
+/* Website analysis: inspectable link failures and technical page signals. */
+.site-link-audit{min-width:0}.site-link-list{display:grid;gap:8px}.site-link-row{display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--panel,var(--bg))}.site-link-state{flex:none;font-size:.72rem;font-weight:700;border-radius:999px;padding:5px 8px;background:#64748b22;color:var(--muted)}.site-link-state.ok{background:#22c55e20;color:#22c55e}.site-link-state.broken,.site-link-state.server-error{background:#ef444420;color:#ef7777}.site-link-state.restricted,.site-link-state.unknown,.site-link-state.unsafe{background:#e5a93d20;color:#d99a32}.site-link-target{display:grid;gap:4px;min-width:0;flex:1}.site-link-target a{overflow-wrap:anywhere;font-size:.86rem}.site-link-target small{color:var(--muted);font-size:.75rem}.site-technical-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.site-technical-grid>div{display:grid;gap:4px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--panel,var(--bg))}.site-technical-grid strong{font-size:1.15rem}.site-technical-grid small{font-size:.75rem;color:var(--muted)}
+@media(max-width:520px){.site-link-row{align-items:flex-start;flex-wrap:wrap}.site-link-target{flex-basis:calc(100% - 110px)}.site-link-row>.btn{margin-left:auto}}
